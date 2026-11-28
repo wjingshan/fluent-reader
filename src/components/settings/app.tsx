@@ -7,7 +7,13 @@ import {
     calculateItemSize,
     getSearchEngineName,
 } from "../../scripts/utils"
-import { ThemeSettings, SearchEngines, AppIcon } from "../../schema-types"
+import {
+    ThemeSettings,
+    SearchEngines,
+    AppIcon,
+    ATTENTION_THRESHOLD_OPTIONS,
+} from "../../schema-types"
+import { drawBadge, refreshAppBadge } from "../../scripts/badge"
 import {
     getThemeSettings,
     setThemeSettings,
@@ -52,6 +58,21 @@ const useStyles = makeStyles({
         borderRadius: "4px",
         flexShrink: 0,
     },
+    badgeRow: {
+        display: "flex",
+        alignItems: "center",
+        gap: "16px",
+        flexWrap: "wrap",
+    },
+    badgePreview: {
+        display: "flex",
+        alignItems: "center",
+        gap: "6px",
+    },
+    badgeCanvas: {
+        width: "20px",
+        height: "20px",
+    },
 })
 
 const APP_ICON_OPTIONS: { value: AppIcon; file: string; key: string }[] = [
@@ -67,6 +88,41 @@ const APP_ICON_OPTIONS: { value: AppIcon; file: string; key: string }[] = [
     },
 ]
 
+const ATTENTION_OPTIONS: { value: number; key: string }[] =
+    ATTENTION_THRESHOLD_OPTIONS.map(value => ({
+        value,
+        key:
+            value === 0
+                ? "app.attentionOff"
+                : value === 1
+                  ? "app.attentionAny"
+                  : "app.attentionAtLeast",
+    }))
+
+function attentionLabel(value: number): string {
+    if (value <= 0) return intl.get("app.attentionOff")
+    if (value === 1) return intl.get("app.attentionAny")
+    return intl.get("app.attentionAtLeast", { count: value })
+}
+
+// 角标预览：三种数量档位的实际画法。
+function BadgePreview() {
+    const classes = useStyles()
+    return (
+        <span className={classes.badgePreview}>
+            {[3, 24, 99].map(count => (
+                <canvas
+                    key={count}
+                    className={classes.badgeCanvas}
+                    ref={node => {
+                        if (node) drawBadge(node, count)
+                    }}
+                />
+            ))}
+        </span>
+    )
+}
+
 function AppTab({
     setLanguage,
     setFetchInterval,
@@ -81,6 +137,12 @@ function AppTab({
     const [theme, setTheme] = useState(getThemeSettings)
     const [appIcon, setAppIconState] = useState<AppIcon>(() =>
         window.settings.getAppIcon()
+    )
+    const [attentionThreshold, setAttentionThresholdState] = useState(() =>
+        window.settings.getAttentionThreshold()
+    )
+    const [appBadge, setAppBadgeState] = useState(() =>
+        window.settings.getAppBadge()
     )
     const [fetchInterval, setSelectedFetchInterval] = useState(() =>
         String(window.settings.getFetchInterval())
@@ -277,6 +339,48 @@ function AppTab({
                         />
                     ))}
                 </RadioGroup>
+            </Field>
+
+            <Field
+                label={intl.get("app.attention")}
+                hint={intl.get("app.attentionHint")}>
+                <Dropdown
+                    inlinePopup
+                    className={classes.dropdown}
+                    selectedOptions={[String(attentionThreshold)]}
+                    value={attentionLabel(attentionThreshold)}
+                    onOptionSelect={(_, data) => {
+                        if (!data.optionValue) return
+                        const value = Number(data.optionValue)
+                        window.settings.setAttentionThreshold(value)
+                        setAttentionThresholdState(value)
+                    }}>
+                    {ATTENTION_OPTIONS.map(option => (
+                        <Option
+                            key={option.value}
+                            value={String(option.value)}
+                            text={attentionLabel(option.value)}>
+                            {attentionLabel(option.value)}
+                        </Option>
+                    ))}
+                </Dropdown>
+            </Field>
+
+            <Field
+                label={intl.get("app.badge")}
+                hint={intl.get("app.badgeHint")}>
+                <div className={classes.badgeRow}>
+                    <Switch
+                        checked={appBadge}
+                        onChange={(_, data) => {
+                            const enabled = data.checked
+                            window.settings.setAppBadge(enabled)
+                            setAppBadgeState(enabled)
+                            refreshAppBadge()
+                        }}
+                    />
+                    <BadgePreview />
+                </div>
             </Field>
 
             <Field

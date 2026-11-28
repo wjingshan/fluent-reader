@@ -371,4 +371,12 @@ export type SchemaTypes = {
     sourceBrowsers: Record<string, string>
     // Window / taskbar icon variant (see AppIcon).
     appIcon: AppIcon
+    // Flash the taskbar button only when this many new articles arrived in one
+    // fetch round. 0 disables flashing (see main/utils.ts).
+    attentionThreshold: number
+    // Show unread count as a colored badge on the taskbar button.
+    appBadge: boolean
 }
+
+// Presets offered in Settings for attentionThreshold. 0 = never flash.
+export const ATTENTION_THRESHOLD_OPTIONS = [0, 1, 3, 5, 10] as const

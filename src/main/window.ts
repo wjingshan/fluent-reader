@@ -1,6 +1,11 @@
 import { BrowserWindow, nativeTheme, app } from "electron"
 import * as path from "node:path"
-import { setThemeListener, setAppIconListener, applyStoredAppIcon } from "./settings"
+import {
+    setThemeListener,
+    setAppIconListener,
+    applyStoredAppIcon,
+    applyStoredAppBadge,
+} from "./settings"
 import { setUtilsListeners } from "./utils"
 
 export class WindowManager {
@@ -70,6 +75,7 @@ export class WindowManager {
             this.mainWindow.on("ready-to-show", () => {
                 this.mainWindow.show()
                 this.mainWindow.focus()
+                applyStoredAppBadge(this)
                 if (!app.isPackaged) this.mainWindow.webContents.openDevTools()
             })
             this.mainWindow.loadFile(

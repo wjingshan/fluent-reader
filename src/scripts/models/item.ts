@@ -421,7 +421,7 @@ export function fetchItems(
                                 }
                             }
                             if (inserted.length > 0) {
-                                window.utils.requestAttention()
+                                window.utils.requestAttention(inserted.length)
                             }
                         } else {
                             dispatch(dismissItems())

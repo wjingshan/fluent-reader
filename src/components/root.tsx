@@ -20,6 +20,7 @@ import { CUSTOM_STYLE_HOOKS, createAppTheme } from "./utils/theme"
 import { CustomStyleHooksProvider_unstable as CustomStyleHooksProvider } from "@fluentui/react-shared-contexts"
 import { getFontFamilyForLocale } from "../scripts/settings"
 import { applyLayoutVariables } from "../scripts/layout"
+import { setUnreadBadge, refreshAppBadge } from "../scripts/badge"
 import { useArticleOverlayOpen } from "./utils/hooks/useArticleOverlayOpen"
 
 const useClasses = makeStyles({
@@ -54,6 +55,25 @@ const Root: React.FC = () => {
     )
     const layout = useAppSelector(s => s.app.layout)
     const managerOpen = useAppSelector(s => s.app.manager.display)
+
+    // 未读总数：角标显示的数字（各源 unreadCount 之和，最多画到 99）。
+    const unreadTotal = useAppSelector(s => {
+        let total = 0
+        for (const sid in s.sources) {
+            total += s.sources[sid]?.unreadCount || 0
+        }
+        return total
+    })
+    useEffect(() => {
+        setUnreadBadge(unreadTotal)
+    }, [unreadTotal])
+    // 任务栏偶尔会把 overlay 丢掉（换图标、重启资源管理器），回到窗口时补一次。
+    useEffect(() => {
+        const onFocus = () => refreshAppBadge()
+        window.addEventListener("focus", onFocus)
+        return () => window.removeEventListener("focus", onFocus)
+    }, [])
+
     useEffect(() => {
         applyLayoutVariables(layout)
     }, [layout])

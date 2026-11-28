@@ -86,6 +86,21 @@ const settingsBridge = {
         ipcRenderer.invoke("set-app-icon", icon)
     },
 
+    // 0 = 不闪；其余为本轮新增条数阈值。
+    getAttentionThreshold: (): number => {
+        return ipcRenderer.sendSync("get-attention-threshold")
+    },
+    setAttentionThreshold: (threshold: number) => {
+        ipcRenderer.invoke("set-attention-threshold", threshold)
+    },
+
+    getAppBadge: (): boolean => {
+        return ipcRenderer.sendSync("get-app-badge")
+    },
+    setAppBadge: (enabled: boolean) => {
+        ipcRenderer.invoke("set-app-badge", enabled)
+    },
+
     setLocaleSettings: (option: string) => {
         ipcRenderer.invoke("set-locale", option)
     },

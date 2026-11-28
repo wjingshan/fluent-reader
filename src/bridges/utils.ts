@@ -162,8 +162,12 @@ const utilsBridge = {
     focus: () => {
         ipcRenderer.invoke("request-focus")
     },
-    requestAttention: () => {
-        ipcRenderer.invoke("request-attention")
+    requestAttention: (count?: number) => {
+        ipcRenderer.invoke("request-attention", count)
+    },
+    // dataUrl 为空表示清掉角标；description 给读屏用。
+    setAppBadgeImage: (dataUrl: string | null, description?: string) => {
+        ipcRenderer.invoke("set-app-badge-image", dataUrl, description)
     },
     addWindowStateListener: (
         callback: (type: WindowStateListenerType, state: boolean) => any

@@ -18,7 +18,15 @@ import {
     DEFAULT_LAYOUT_CONFIG,
     normalizeLayoutConfig,
 } from "../schema-types"
-import { ipcMain, session, nativeTheme, app, nativeImage, shell } from "electron"
+import {
+    BrowserWindow,
+    ipcMain,
+    session,
+    nativeTheme,
+    app,
+    nativeImage,
+    shell,
+} from "electron"
 import * as path from "node:path"
 import * as fs from "node:fs"
 import { spawn } from "node:child_process"
@@ -349,6 +357,82 @@ ipcMain.handle("set-app-icon", (_, icon: AppIcon) => {
 export function setAppIconListener(manager: WindowManager) {
     iconManager = manager
 }
+
+// 本轮新增多少条才闪任务栏。0 = 不闪（见 ATTENTION_THRESHOLD_OPTIONS）。
+const ATTENTION_THRESHOLD_STORE_KEY = "attentionThreshold"
+export function getAttentionThresholdSettings(): number {
+    const stored = store.get(ATTENTION_THRESHOLD_STORE_KEY, 1)
+    return typeof stored === "number" && stored >= 0 ? Math.floor(stored) : 1
+}
+ipcMain.on("get-attention-threshold", event => {
+    event.returnValue = getAttentionThresholdSettings()
+})
+ipcMain.handle("set-attention-threshold", (_, threshold: number) => {
+    const value =
+        typeof threshold === "number" && threshold >= 0
+            ? Math.floor(threshold)
+            : 1
+    store.set(ATTENTION_THRESHOLD_STORE_KEY, value)
+})
+
+// 任务栏角标：未读数换成右下角的小圆点，由渲染进程画好后传过来。
+const APP_BADGE_STORE_KEY = "appBadge"
+export function getAppBadgeSettings(): boolean {
+    return store.get(APP_BADGE_STORE_KEY, false) === true
+}
+ipcMain.on("get-app-badge", event => {
+    event.returnValue = getAppBadgeSettings()
+})
+ipcMain.handle("set-app-badge", (_, enabled: boolean) => {
+    store.set(APP_BADGE_STORE_KEY, enabled === true)
+})
+
+// 角标在窗口 show 之前设置会被系统丢掉（此时任务栏按钮还不存在），
+// 所以主进程记住最后一次的图，窗口显示后再补一次。
+let latestBadgeDataUrl: string | null = null
+let latestBadgeDescription = ""
+
+function applyBadgeTo(win: BrowserWindow, dataUrl: string | null, description: string) {
+    if (!dataUrl) {
+        win.setOverlayIcon(null, "")
+        return
+    }
+    const image = nativeImage.createFromDataURL(dataUrl)
+    if (image.isEmpty()) return
+    win.setOverlayIcon(image, description || "")
+}
+
+export function applyStoredAppBadge(manager: WindowManager) {
+    if (!manager.hasWindow()) return
+    applyBadgeTo(manager.mainWindow, latestBadgeDataUrl, latestBadgeDescription)
+}
+
+ipcMain.handle(
+    "set-app-badge-image",
+    (_, dataUrl: string | null, description?: string) => {
+        latestBadgeDataUrl = dataUrl || null
+        latestBadgeDescription = description || ""
+        if (!iconManager?.hasWindow()) return
+        applyBadgeTo(iconManager.mainWindow, latestBadgeDataUrl, latestBadgeDescription)
+    }
+)
+
+ipcMain.handle("request-attention", (_, count: number) => {
+    const threshold = getAttentionThresholdSettings()
+    if (threshold <= 0) return
+    const arrived =
+        typeof count === "number" && count > 0 ? Math.floor(count) : 1
+    if (arrived < threshold) return
+    if (!iconManager?.hasWindow() || iconManager.mainWindow.isFocused())
+        return
+    if (process.platform === "win32") {
+        const win = iconManager.mainWindow
+        win.flashFrame(true)
+        win.once("focus", () => win.flashFrame(false))
+    } else if (process.platform === "darwin") {
+        app.dock.bounce()
+    }
+})
 
 const LOCALE_STORE_KEY = "locale"
 ipcMain.handle("set-locale", (_, option: string) => {
