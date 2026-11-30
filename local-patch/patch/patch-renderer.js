@@ -24,7 +24,12 @@
 
     /** iid -> {kind, url, poster} | null */
     const mediaByIid = new Map()
-    /** iid -> {url, title, link} — the article body's own first picture */
+    /**
+     * iid -> {first, byName, title, link} — every picture the article body
+     * carries, keyed by file name, so a tile can resolve the exact one it shows
+     * to that picture's full-size file. First-as-only is what used to make
+     * every tile of a multi-picture post import picture #1.
+     */
     const pictureByIid = new Map()
     /** iids currently in the DOM and waiting for a DB lookup */
     const queued = new Set()
@@ -37,6 +42,19 @@
         if (value.startsWith("//")) return "https:" + value
         if (/^https?:\/\//i.test(value)) return value
         return null
+    }
+
+    // Feeds serve one picture at two sizes: the inline file the tile renders and
+    // the original behind a link, with the same file name (reactor.cc:
+    // /pics/post/<hash>.jpg vs /pics/post/full/<hash>.jpg). Name without query
+    // is what lets a tile find its own original.
+    const fileName = raw => {
+        try {
+            const path = String(raw || "").split(/[?#]/)[0]
+            return decodeURIComponent(path.split("/").pop() || "").toLowerCase()
+        } catch (e) {
+            return ""
+        }
     }
 
     function readMedia(html) {
@@ -82,12 +100,14 @@
         return null
     }
 
-    // The picture an article actually shows at full size, as opposed to the
+    // Every picture an article actually shows at full size, as opposed to the
     // feed's `thumb`. reactor.cc renders each picture as a link to the full file
     // wrapping a downscaled <img> (`/pics/post/…` inside, `/pics/post/full/…`
-    // behind the link), and the thumbnail is that same downscaled file — so the
-    // link is the only place the original lives.
-    function readFirstPicture(html, baseUrl) {
+    // behind the link), and the tile renders that same downscaled file — so the
+    // name of the link target is the only way to tell the pictures apart.
+    // Returns both the first original (what a list card offers) and a lookup by
+    // file name (what a waterfall tile needs, since it shows one of many).
+    function readPictureIndex(html, baseUrl) {
         if (!html) return null
         let doc
         try {
@@ -109,13 +129,32 @@
             }
             return url
         }
+        const byName = new Map()
+        let first = null
+        const note = (url, full) => {
+            const name = fileName(url)
+            if (name && !byName.has(name)) byName.set(name, full || url)
+        }
         // a link to a picture file that wraps a picture is the full-size version
         for (const anchor of doc.querySelectorAll("a[href]")) {
             const href = anchor.getAttribute("href")
             if (!href || !IMAGE_RE.test(href)) continue
-            if (!anchor.querySelector("img")) continue
-            const url = resolve(href)
-            if (url) return url
+            const inner = anchor.querySelector("img")
+            if (!inner) continue
+            const full = resolve(href)
+            if (!full) continue
+            if (!first) first = full
+            note(full, full)
+            // the downscaled file the body (and the tile) shows
+            note(
+                resolve(
+                    inner.getAttribute("src") ||
+                        inner.getAttribute("data-src") ||
+                        inner.getAttribute("data-original") ||
+                        inner.getAttribute("data-lazy-src")
+                ),
+                full
+            )
         }
         // otherwise fall back to the picture the body shows inline
         for (const img of doc.querySelectorAll("img")) {
@@ -125,9 +164,12 @@
                     img.getAttribute("data-original") ||
                     img.getAttribute("data-lazy-src")
             )
-            if (url) return url
+            if (!url) continue
+            if (!first) first = url
+            note(url, url)
         }
-        return null
+        if (!first) return null
+        return { first, byName }
     }
 
     async function loadMedia(iids) {
@@ -158,10 +200,11 @@
             }
             mediaByIid.set(Number(iid), media)
             if (media) withMedia.push(Number(iid))
-            const picture = readFirstPicture(content, link)
-            if (picture) {
+            const pictures = readPictureIndex(content, link)
+            if (pictures) {
                 pictureByIid.set(Number(iid), {
-                    url: picture,
+                    first: pictures.first,
+                    byName: pictures.byName,
                     title: title || "",
                     link: link || "",
                 })
@@ -202,27 +245,22 @@
     function decorate(card) {
         const iid = Number(card.dataset.iid)
         if (!Number.isFinite(iid)) return
+        // A waterfall tile is one media item of an article that may hold several,
+        // and it says which one it shows (data-fr-media-*). Resolving by article
+        // here is what made every tile of an expanded post import picture #1.
+        if (card.hasAttribute("data-fr-wf")) {
+            decorateTile(card, iid)
+            return
+        }
         const media = mediaByIid.get(iid)
         const already = card.dataset.frMedia
         if (!media) {
-            if (already) {
-                card.dataset.frMedia = ""
-                card.classList.remove("fr-media")
-                card.classList.remove("fr-has-eagle")
-                card.querySelector(":scope > .fr-media-badge")?.remove()
-                card.querySelector(":scope > .fr-zoom")?.remove()
-                card.querySelector(":scope > .fr-eagle-btn")?.remove()
-            }
-            // A waterfall tile that only holds a picture still has something
-            // worth sending to Eagle: the article's own full-size picture.
-            if (card.hasAttribute("data-fr-wf")) offerPictureToEagle(card, iid)
+            if (already) clearMedia(card)
             return
         }
         // The overlay needs a picture area to cover. The card views reserve a
-        // 144px header (img.head); a waterfall tile is a single picture filling
-        // the whole tile and marks itself with data-fr-wf.
-        const waterfall = card.hasAttribute("data-fr-wf")
-        if (!waterfall && !card.querySelector(":scope > img.head")) return
+        // 144px header (img.head).
+        if (!card.querySelector(":scope > img.head")) return
 
         // Never trust the data-frMedia label on its own. React rebuilds a tile's
         // children on every relayout (scrolling a waterfall, changing a filter),
@@ -233,16 +271,81 @@
             card.classList.add("fr-media")
         }
 
+        ensureBadge(card, media.kind)
+        addEagleButton(card, media)
+        if (media.kind !== "video") return
+        wireVideo(card, media)
+    }
+
+    // One waterfall tile: it shows exactly one media item, so that item is the
+    // import target — mapped to the body's full-size file when the body links to
+    // the same name.
+    function decorateTile(card, iid) {
+        const kind = card.dataset.frMediaKind || ""
+        const url = card.dataset.frMediaUrl || ""
+        const poster = card.dataset.frMediaPoster || null
+        const info = pictureByIid.get(iid)
+        const img = card.querySelector("img")
+        const shown = url || (img && img.src) || ""
+        const title =
+            (info && info.title) ||
+            ((card.querySelector("h3")?.textContent || "").trim() || "")
+        const link = (info && info.link) || ""
+
+        // A tile with no media of its own is a text card: nothing to import.
+        if (!shown) {
+            if (card.dataset.frMedia) clearMedia(card)
+            return
+        }
+
+        if (kind === "video") {
+            card.dataset.frMedia = "video"
+            card.classList.add("fr-media")
+            ensureBadge(card, "video")
+            const media = { kind: "video", url, poster, title, link }
+            addEagleButton(card, media)
+            wireVideo(card, media)
+            return
+        }
+
+        // Picture tile. The tile renders the downscaled inline file; the body's
+        // link to a file of the same name is the original. Fall back to what the
+        // tile shows when the body offers nothing better.
+        const full = (info && info.byName.get(fileName(shown))) || shown
+        // A tile that flipped from a clip keeps the clip's overlay otherwise.
+        if (card.dataset.frMedia) clearMedia(card)
+        if (GIF_RE.test(shown)) ensureBadge(card, "gif")
+        else card.querySelector(":scope > .fr-media-badge")?.remove()
+        // Skip a source favicon: a 12px icon is not something to import.
+        if (img && img.clientWidth && img.clientWidth < 60) return
+        addEagleButton(card, { kind: "image", url: full, title, link })
+    }
+
+    function ensureBadge(card, kind) {
         let badge = card.querySelector(":scope > .fr-media-badge")
         if (!badge) {
             badge = document.createElement("span")
             badge.className = "fr-media-badge"
             card.appendChild(badge)
         }
-        badge.textContent = media.kind === "gif" ? "GIF" : "▶"
-        addEagleButton(card, media)
-        if (media.kind !== "video") return
+        badge.textContent = kind === "gif" ? "GIF" : "▶"
+        return badge
+    }
 
+    // Drops everything the patch added to a card, for when it stops being a
+    // clip/gif tile (a rebuild, a flip, a filter change).
+    function clearMedia(card) {
+        card.dataset.frMedia = ""
+        card.classList.remove("fr-media")
+        card.classList.remove("fr-has-eagle")
+        card.querySelector(":scope > .fr-media-badge")?.remove()
+        card.querySelector(":scope > .fr-zoom")?.remove()
+        card.querySelector(":scope > .fr-eagle-btn")?.remove()
+    }
+
+    // The hover-play layer. Separate from decorate() because a waterfall tile
+    // resolves its own clip, while a list card uses the article's.
+    function wireVideo(card, media) {
         let video = card.querySelector(":scope > video.fr-zoom")
         if (!video) {
             video = document.createElement("video")
@@ -264,6 +367,8 @@
             })
             card.appendChild(video)
         }
+        if (media.poster && video.getAttribute("poster") !== media.poster)
+            video.poster = media.poster
         // A rebuilt tile keeps the old src: refresh it when the body changed.
         if (video.dataset.src !== media.url) {
             video.dataset.src = media.url
@@ -379,12 +484,19 @@
 
     function addEagleButton(card, media) {
         card.classList.add("fr-has-eagle")
-        if (card.querySelector(":scope > .fr-eagle-btn")) return
+        const existing = card.querySelector(":scope > .fr-eagle-btn")
+        if (existing) {
+            // The tile may have flipped to another picture of the same article,
+            // so the target is refreshed on every decorate, not fixed at build.
+            existing._frMedia = media
+            return
+        }
         const button = document.createElement("button")
         button.className = "fr-eagle-btn"
         button.type = "button"
         button.title = "导入到 Eagle"
         button.setAttribute("aria-label", "导入到 Eagle")
+        button._frMedia = media
         const face = document.createElement("span")
         face.className = "fr-eagle-face"
         button.appendChild(face)
@@ -393,31 +505,14 @@
             // keep the card itself from opening the article
             event.preventDefault()
             event.stopPropagation()
-            importToEagle(button, media)
+            importToEagle(button, button._frMedia || media)
         })
         card.appendChild(button)
     }
 
-    // A waterfall tile whose article has no video/GIF in its body can still be
-    // imported. The target is the article's own picture, not the downscaled
-    // `thumb` the tile renders; the tile picture is only a last resort for feeds
-    // that put nothing usable in the body. Only picture tiles qualify — a 12px
-    // source favicon on a text tile does not.
-    function offerPictureToEagle(card, iid) {
-        const img = card.querySelector("img")
-        if (!img || !img.src) return
-        if (img.clientWidth < 60) return
-        const picture = pictureByIid.get(iid)
-        const title =
-            (picture && picture.title) ||
-            (card.querySelector("h3")?.textContent || "").trim()
-        addEagleButton(card, {
-            kind: "image",
-            url: (picture && picture.url) || img.src,
-            title,
-            link: (picture && picture.link) || "",
-        })
-    }
+    // Picture tiles are handled by decorateTile(): a waterfall tile knows which
+    // of the article's pictures it shows, so there is nothing left to guess here.
+
 
     async function importToEagle(button, media) {
         if (button.dataset.frBusy === "1") return
@@ -472,7 +567,9 @@
         // A relayout may have rebuilt this tile and dropped both the label and
         // the overlay; repair it on the spot rather than ignore the hover.
         if (!card.querySelector(":scope > video.fr-zoom")) {
-            if (!media || media.kind !== "video") return null
+            const tileKind = card.dataset.frMediaKind || ""
+            if (tileKind !== "video" && (!media || media.kind !== "video"))
+                return null
             decorate(card)
             if (!card.querySelector(":scope > video.fr-zoom")) return null
         }
@@ -762,8 +859,28 @@
         }, 0)
     }
 
+    // A folded tile flips in place: React only rewrites data-fr-media-url, which
+    // is an attribute change, not a child change — without watching attributes
+    // the Eagle button would keep pointing at the picture that was shown first.
+    function watchAttributes(record) {
+        if (record.type !== "attributes") return
+        const card =
+            record.target instanceof Element && record.target.matches("div[data-iid]")
+                ? record.target
+                : null
+        if (!card) return
+        const iid = Number(card.dataset.iid)
+        if (!Number.isFinite(iid) || !mediaByIid.has(iid)) return
+        pendingDecorate.add(card)
+        flushDecorate()
+    }
+
     const observer = new MutationObserver(records => {
         for (const record of records) {
+            if (record.type === "attributes") {
+                watchAttributes(record)
+                continue
+            }
             for (const node of record.addedNodes) {
                 if (node.nodeType === 1) scan(node)
             }
@@ -786,7 +903,12 @@
             requestAnimationFrame(boot)
             return
         }
-        observer.observe(document.body, { childList: true, subtree: true })
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["data-fr-media-url", "data-fr-media-kind"],
+        })
         scan(document.body)
         log("ready")
     }

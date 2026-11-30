@@ -333,6 +333,12 @@ const WaterfallCard: React.FunctionComponent<WaterfallCardProps> = props => {
             {...Card.bindEventsToProps(props)}
             data-iid={item._id}
             data-fr-wf=""
+            // Which media this tile shows. An article can hold several pictures,
+            // and the local patch resolves the Eagle import target per tile, so
+            // it must not have to guess from the article id alone.
+            data-fr-media-url={current?.url || ""}
+            data-fr-media-kind={current?.kind || ""}
+            data-fr-media-poster={current?.poster || ""}
             data-is-focusable
             style={props.style}>
             {displayUrl ? (
