@@ -1,8 +1,8 @@
 {
   "name": "fluent-reader",
-  "version": "1.6.0-wj.9",
+  "version": "1.6.0-wj.10",
   "description": "Modern desktop RSS reader",
-  "main": "./dist/electron.js",
+  "main": "./dist/patch-main.js",
   "scripts": {
     "build": "webpack --config ./webpack.config.js",
     "electron": "electron ./dist/electron.js",
