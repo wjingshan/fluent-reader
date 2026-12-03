@@ -32,6 +32,39 @@
     opacity: 1;
 }
 
+/* Thin play-position bar, pinned to the bottom edge of the video band and only
+   visible while the clip is being played. */
+.fr-media > .fr-progress {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 3px;
+    z-index: 5;
+    background: #00000059;
+    opacity: 0;
+    transition: opacity linear 0.12s;
+    pointer-events: none;
+}
+
+/* A card view only gives the media its 144px header, so the bar belongs at the
+   bottom of that band instead of the bottom of the whole card. */
+.fr-media:not([data-fr-wf]) > .fr-progress {
+    bottom: auto;
+    top: 141px;
+}
+
+.fr-media.fr-hover > .fr-progress {
+    opacity: 1;
+}
+
+.fr-media > .fr-progress > i {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: #ffffffd9;
+}
+
 .fr-media.fr-video-broken > video.fr-zoom {
     display: none;
 }

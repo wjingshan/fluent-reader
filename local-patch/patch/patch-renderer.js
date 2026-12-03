@@ -343,6 +343,7 @@
         card.classList.remove("fr-has-eagle")
         card.querySelector(":scope > .fr-media-badge")?.remove()
         card.querySelector(":scope > .fr-zoom")?.remove()
+        card.querySelector(":scope > .fr-progress")?.remove()
         card.querySelector(":scope > .fr-eagle-btn")?.remove()
     }
 
@@ -370,6 +371,15 @@
             })
             card.appendChild(video)
         }
+        // The thin position bar lives on the card, next to the video, so a
+        // rebuild that drops the video drops the bar with it and both come back
+        // together on the next decorate.
+        if (!card.querySelector(":scope > .fr-progress")) {
+            const bar = document.createElement("div")
+            bar.className = "fr-progress"
+            bar.appendChild(document.createElement("i"))
+            card.appendChild(bar)
+        }
         if (media.poster && video.getAttribute("poster") !== media.poster)
             video.poster = media.poster
         // A rebuilt tile keeps the old src: refresh it when the body changed.
@@ -394,6 +404,7 @@
         card.classList.remove("fr-hover")
         card.classList.add("fr-video-broken")
         video.pause()
+        stopProgress(card, video)
         const button = card.querySelector(":scope > button.fr-video-retry")
         if (!button) {
             const retry = document.createElement("button")
@@ -590,6 +601,7 @@
             video.src = video.dataset.src
         }
         card.classList.add("fr-hover")
+        startProgress(card, video)
         const started = video.play()
         if (started && typeof started.catch === "function") {
             started.catch(err => {
@@ -600,6 +612,55 @@
         }
     }
 
+    // The bar follows the clip with requestAnimationFrame rather than
+    // timeupdate: the latter only ticks about four times a second, which reads
+    // as a stutter on a 3px bar.
+    function startProgress(card, video) {
+        if (video._frRaf) cancelAnimationFrame(video._frRaf)
+        const tick = () => {
+            if (!card.classList.contains("fr-hover")) {
+                video._frRaf = null
+                return
+            }
+            placeBar(card, video)
+            const fill = card.querySelector(":scope > .fr-progress > i")
+            if (fill) {
+                const duration = video.duration
+                const ratio =
+                    duration && isFinite(duration) ? video.currentTime / duration : 0
+                fill.style.width = (ratio * 100).toFixed(2) + "%"
+            }
+            video._frRaf = requestAnimationFrame(tick)
+        }
+        video._frRaf = requestAnimationFrame(tick)
+    }
+
+    // A waterfall tile is one picture edge to edge, so the bar sits on the card
+    // bottom. A card view gives the media a band of its own — measure where that
+    // band really ends instead of assuming the 144px default, because the list
+    // layout is far shorter.
+    function placeBar(card, video) {
+        const bar = card.querySelector(":scope > .fr-progress")
+        if (!bar) return
+        if (card.hasAttribute("data-fr-wf")) {
+            bar.style.top = ""
+            return
+        }
+        const videoBox = video.getBoundingClientRect()
+        const cardBox = card.getBoundingClientRect()
+        const top = Math.round(videoBox.bottom - cardBox.top - 3)
+        bar.style.top = Math.max(0, Math.min(top, Math.round(cardBox.height) - 3)) + "px"
+    }
+
+    function stopProgress(card, video) {
+        if (video && video._frRaf) {
+            cancelAnimationFrame(video._frRaf)
+            video._frRaf = null
+        }
+        const fill = card.querySelector(":scope > .fr-progress > i")
+        if (fill) fill.style.width = "0%"
+    }
+
     function stop(card) {
         const video = card.querySelector(":scope > video.fr-zoom")
         card.classList.remove("fr-hover")
@@ -607,6 +668,7 @@
             video.pause()
             video.currentTime = 0
         }
+        stopProgress(card, video)
     }
 
     // A waterfall relayouts itself whenever a tile changes size, and that
