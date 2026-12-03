@@ -1,0 +1,25 @@
+{
+  "margin": 0.0546875,
+  "edge": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "canvas": 1200,
+  "targets": {
+    "orange": {
+      "svg": "C:/Users/wjing/Doubao/chats/2026-11-22/new-chat-4/FluentReader-logo-源文件/logo-orange.svg",
+      "png": "dist/icons/app-icon-orange.png",
+      "ico": "dist/icons/app-icon-orange.ico",
+      "designDir": "C:/Users/wjing/Doubao/chats/2026-11-22/new-chat-4/FluentReader-logo-源文件",
+      "designPrefix": "logo-orange",
+      "cssKey": "orange",
+      "accent": "#ff6f00"
+    },
+    "blue": {
+      "svg": "C:/Users/wjing/Doubao/chats/2026-11-22/new-chat-4/FluentReader-logo-源文件/logo-blue.svg",
+      "png": "dist/icons/app-icon.png",
+      "ico": "dist/icons/app-icon.ico",
+      "designDir": "C:/Users/wjing/Doubao/chats/2026-11-22/new-chat-4/FluentReader-logo-源文件",
+      "designPrefix": "logo-blue",
+      "cssKey": "default",
+      "accent": "#8fb8e2"
+    }
+  }
+}

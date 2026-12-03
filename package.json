@@ -1,11 +1,13 @@
 {
   "name": "fluent-reader",
-  "version": "1.6.0-wj.10",
+  "version": "1.6.0-wj.11",
   "description": "Modern desktop RSS reader",
   "main": "./dist/patch-main.js",
   "scripts": {
     "build": "webpack --config ./webpack.config.js",
     "electron": "electron ./dist/electron.js",
+    "icon": "python tools/icon-sync/sync-icon.py --target orange --install",
+    "icon:watch": "python tools/icon-sync/sync-icon.py --target orange --watch",
     "start": "npm run build && npm run electron",
     "format": "prettier --write --list-different .",
     "drizzle:generate": "drizzle-kit generate",

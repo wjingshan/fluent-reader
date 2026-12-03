@@ -62,13 +62,23 @@
     display: block;
     width: 0;
     height: 100%;
-    /* Logo palette: sky blue by default, bright orange for the orange icon. */
+    /* Fallback sky blue until the bridge reports which icon the user picked. */
     background: #8fb8e2;
 }
 
+/* Logo palette: tools/icon-sync/sync-icon.py rewrites the blocks below from the
+   icon SVG, so keep the begin/end markers when editing by hand. */
+/* logo-accent:default begin */
+html[data-fr-icon="default"] .fr-media > .fr-progress > i {
+    background: #8fb8e2;
+}
+/* logo-accent:default end */
+
+/* logo-accent:orange begin */
 html[data-fr-icon="orange"] .fr-media > .fr-progress > i {
     background: #ff6f00;
 }
+/* logo-accent:orange end */
 
 .fr-media.fr-video-broken > video.fr-zoom {
     display: none;
