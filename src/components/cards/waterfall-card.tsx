@@ -369,7 +369,11 @@ const WaterfallCard: React.FunctionComponent<WaterfallCardProps> = props => {
                                 onLoad={handleLoad}
                             />
                             {isVideo ? (
-                                <span className={styles.videoBadge}>▶</span>
+                                <span
+                                    className={styles.videoBadge}
+                                    data-fr-video-badge="">
+                                    ▶
+                                </span>
                             ) : null}
                             <div className={styles.overlay}>
                                 <h3 className={styles.title}>
@@ -451,7 +455,11 @@ const WaterfallCard: React.FunctionComponent<WaterfallCardProps> = props => {
                             onLoad={handleLoad}
                         />
                         {isVideo ? (
-                            <span className={styles.videoBadge}>▶</span>
+                            <span
+                                className={styles.videoBadge}
+                                data-fr-video-badge="">
+                                ▶
+                            </span>
                         ) : null}
                         {firstOfArticle ? (
                             <div className={styles.overlay}>

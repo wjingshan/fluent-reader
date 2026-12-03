@@ -329,6 +329,9 @@
             card.appendChild(badge)
         }
         badge.textContent = kind === "gif" ? "GIF" : "▶"
+        // The style hides the ▶ mark while the clip actually plays; the GIF
+        // mark stays because an animated GIF has no hover layer of its own.
+        badge.dataset.kind = kind
         return badge
     }
 

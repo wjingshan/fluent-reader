@@ -93,6 +93,16 @@
     user-select: none;
 }
 
+/* The ▶ mark says "hover to play"; once the clip is actually running it just
+   sits on top of the video, so fade it out while the card is being played.
+   Waterfall tiles draw a second, centred ▶ in React — the patch cannot restyle
+   a hashed class, so the card carries data-fr-video-badge and both marks go. */
+.fr-media.fr-hover > .fr-media-badge[data-kind="video"],
+.fr-media.fr-hover [data-fr-video-badge] {
+    opacity: 0;
+    transition: opacity linear 0.12s;
+}
+
 /* Hover-revealed action button, bottom-right so it never covers the media. */
 .fr-has-eagle > button.fr-eagle-btn {
     position: absolute;
