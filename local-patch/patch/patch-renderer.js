@@ -720,10 +720,20 @@
     // Accents (currently the clip progress bar) follow the taskbar icon variant
     // picked in settings. The main-process shim reads it from config.json and
     // hands it over with the Eagle bridge, re-sending when the setting changes.
+    // A custom icon also brings the colour sampled from its artwork.
+    const HEX_COLOUR = /^#[0-9a-f]{6}$/i
+
     function applyIconAccent() {
-        const icon = (window.__frEagle && window.__frEagle.icon) || ""
-        document.documentElement.dataset.frIcon =
-            icon === "orange" ? "orange" : "default"
+        const bridge = window.__frEagle || {}
+        const icon = bridge.icon || ""
+        const root = document.documentElement
+        root.dataset.frIcon =
+            icon === "orange" || icon === "custom" ? icon : "default"
+        if (typeof bridge.accent === "string" && HEX_COLOUR.test(bridge.accent)) {
+            root.style.setProperty("--fr-accent", bridge.accent)
+        } else {
+            root.style.removeProperty("--fr-accent")
+        }
     }
 
     // ------------------------------------------------------- refresh feedback

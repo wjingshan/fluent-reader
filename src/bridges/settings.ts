@@ -86,6 +86,24 @@ const settingsBridge = {
         ipcRenderer.invoke("set-app-icon", icon)
     },
 
+    // 自定义图标：主进程开文件对话框并读文件，栅格化在渲染进程（canvas）里做。
+    getCustomIcon: (): string | null => {
+        return ipcRenderer.sendSync("get-custom-icon")
+    },
+    importAppIcon: () => {
+        return ipcRenderer.invoke("import-app-icon")
+    },
+    applyCustomIcon: (payload: {
+        png256: string
+        frames: { size: number; rgba: Uint8Array }[]
+        accent?: string
+    }) => {
+        return ipcRenderer.invoke("apply-custom-icon", payload)
+    },
+    clearCustomIcon: () => {
+        return ipcRenderer.invoke("clear-custom-icon")
+    },
+
     // 0 = 不闪；其余为本轮新增条数阈值。
     getAttentionThreshold: (): number => {
         return ipcRenderer.sendSync("get-attention-threshold")

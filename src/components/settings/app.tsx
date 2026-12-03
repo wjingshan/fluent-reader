@@ -27,6 +27,7 @@ import {
     Option,
     RadioGroup,
     Radio,
+    Spinner,
     Switch,
     Text,
     tokens,
@@ -52,6 +53,14 @@ const useStyles = makeStyles({
     proxy: { gridTemplateColumns: "1fr auto", alignItems: "center" },
     hint: { color: tokens.colorNeutralForeground3 },
     iconChoice: { display: "flex", alignItems: "center", gap: "6px" },
+    iconBlock: { display: "flex", flexDirection: "column", gap: "8px" },
+    iconActions: {
+        display: "flex",
+        alignItems: "center",
+        gap: "8px",
+        flexWrap: "wrap",
+    },
+    errorText: { color: tokens.colorPaletteRedForeground1 },
     iconPreview: {
         width: "20px",
         height: "20px",
@@ -87,6 +96,180 @@ const APP_ICON_OPTIONS: { value: AppIcon; file: string; key: string }[] = [
         key: "app.appIconOrange",
     },
 ]
+
+// 自定义图标的栅格化：用户丢进来的 SVG/PNG 尺寸、留白都不可控，这里统一
+// 处理成“裁到图形边界 + 与内置图标相同的 14/256 边距”，再出 256 PNG 和
+// 小尺寸帧。主进程没有图像库，所以这一整套放在渲染进程的 canvas 里做。
+const ICON_MARGIN = 14 / 256
+const ICON_FRAME_SIZES = [16, 24, 32, 48, 64, 128]
+
+type RasterizedIcon = {
+    png256: string
+    frames: { size: number; rgba: Uint8Array }[]
+    accent?: string
+}
+
+function loadIconImage(source: {
+    kind: "svg" | "png"
+    text?: string
+    dataUrl?: string
+}): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+        const image = new Image()
+        let objectUrl: string = null
+        image.onload = () => {
+            if (objectUrl) URL.revokeObjectURL(objectUrl)
+            resolve(image)
+        }
+        image.onerror = () => {
+            if (objectUrl) URL.revokeObjectURL(objectUrl)
+            reject(new Error("无法读取这个文件"))
+        }
+        if (source.kind === "svg") {
+            objectUrl = URL.createObjectURL(
+                new Blob([source.text ?? ""], { type: "image/svg+xml" })
+            )
+            image.src = objectUrl
+        } else {
+            image.src = source.dataUrl
+        }
+    })
+}
+
+// 主色：取出现最多的几个色簇里最饱和的那个 —— 只要出现面积前几名的亮色，
+// 不要背景块那种又大又淡的色，否则进度条会淡到看不见。
+function dominantColour(data: Uint8ClampedArray): string {
+    const buckets = new Map<number, { n: number; r: number; g: number; b: number }>()
+    const saturationOf = (r: number, g: number, b: number) => {
+        const max = Math.max(r, g, b)
+        const min = Math.min(r, g, b)
+        return max === 0 ? 0 : (max - min) / max
+    }
+    for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 200) continue
+        const r = data[i]
+        const g = data[i + 1]
+        const b = data[i + 2]
+        const saturation = saturationOf(r, g, b)
+        const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+        if (saturation < 0.45 || luminance < 0.2 || luminance > 0.95) continue
+        const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)
+        const bucket = buckets.get(key) ?? { n: 0, r: 0, g: 0, b: 0 }
+        bucket.n += 1
+        bucket.r += r
+        bucket.g += g
+        bucket.b += b
+        buckets.set(key, bucket)
+    }
+    if (buckets.size === 0) return undefined
+    const ranked = [...buckets.values()].sort((a, b) => b.n - a.n).slice(0, 4)
+    let best = ranked[0]
+    let bestScore = -1
+    for (const bucket of ranked) {
+        const r = bucket.r / bucket.n
+        const g = bucket.g / bucket.n
+        const b = bucket.b / bucket.n
+        const score = saturationOf(r, g, b) * 0.7 + (bucket.n / ranked[0].n) * 0.3
+        if (score > bestScore) {
+            bestScore = score
+            best = bucket
+        }
+    }
+    const hex = (value: number) =>
+        Math.round(value / best.n)
+            .toString(16)
+            .padStart(2, "0")
+    return `#${hex(best.r)}${hex(best.g)}${hex(best.b)}`
+}
+
+async function rasterizeIcon(source: {
+    kind: "svg" | "png"
+    text?: string
+    dataUrl?: string
+}): Promise<RasterizedIcon> {
+    const image = await loadIconImage(source)
+    const work = 1024
+    const stage = document.createElement("canvas")
+    stage.width = work
+    stage.height = work
+    const stageContext = stage.getContext("2d", { willReadFrequently: true })
+    const ratio = Math.min(
+        work / (image.naturalWidth || work),
+        work / (image.naturalHeight || work)
+    )
+    const drawWidth = Math.max(1, Math.round(image.naturalWidth * ratio))
+    const drawHeight = Math.max(1, Math.round(image.naturalHeight * ratio))
+    stageContext.imageSmoothingQuality = "high"
+    stageContext.drawImage(
+        image,
+        Math.round((work - drawWidth) / 2),
+        Math.round((work - drawHeight) / 2),
+        drawWidth,
+        drawHeight
+    )
+
+    const pixels = stageContext.getImageData(0, 0, work, work).data
+    let minX = work
+    let minY = work
+    let maxX = -1
+    let maxY = -1
+    for (let y = 0; y < work; y++) {
+        for (let x = 0; x < work; x++) {
+            if (pixels[(y * work + x) * 4 + 3] > 8) {
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+            }
+        }
+    }
+    if (maxX < 0) throw new Error("这张图是空的（全透明）")
+    const box = {
+        x: minX,
+        y: minY,
+        width: maxX - minX + 1,
+        height: maxY - minY + 1,
+    }
+
+    const drawAt = (size: number) => {
+        const canvas = document.createElement("canvas")
+        canvas.width = size
+        canvas.height = size
+        const context = canvas.getContext("2d", { willReadFrequently: true })
+        context.imageSmoothingQuality = "high"
+        const inner = Math.max(1, Math.round(size * (1 - 2 * ICON_MARGIN)))
+        const scale = Math.min(inner / box.width, inner / box.height)
+        const width = Math.max(1, Math.round(box.width * scale))
+        const height = Math.max(1, Math.round(box.height * scale))
+        context.drawImage(
+            stage,
+            box.x,
+            box.y,
+            box.width,
+            box.height,
+            Math.round((size - width) / 2),
+            Math.round((size - height) / 2),
+            width,
+            height
+        )
+        return { canvas, context, size }
+    }
+
+    const large = drawAt(256)
+    const accent = dominantColour(
+        large.context.getImageData(0, 0, 256, 256).data
+    )
+    const frames = ICON_FRAME_SIZES.map(size => {
+        const { context } = drawAt(size)
+        return {
+            size,
+            rgba: new Uint8Array(
+                context.getImageData(0, 0, size, size).data
+            ),
+        }
+    })
+    return { png256: large.canvas.toDataURL("image/png"), frames, accent }
+}
 
 const ATTENTION_OPTIONS: { value: number; key: string }[] =
     ATTENTION_THRESHOLD_OPTIONS.map(value => ({
@@ -138,6 +321,11 @@ function AppTab({
     const [appIcon, setAppIconState] = useState<AppIcon>(() =>
         window.settings.getAppIcon()
     )
+    const [customIcon, setCustomIcon] = useState<string | null>(() =>
+        window.settings.getCustomIcon()
+    )
+    const [iconBusy, setIconBusy] = useState(false)
+    const [iconError, setIconError] = useState<string | null>(null)
     const [attentionThreshold, setAttentionThresholdState] = useState(() =>
         window.settings.getAttentionThreshold()
     )
@@ -186,6 +374,57 @@ function AppTab({
 
     function saveApiKey() {
         if (window.translation) window.translation.setApiKey(apiKey.trim())
+    }
+
+    // 导入自定义图标：主进程给文件内容，这里栅格化成各尺寸再交回去落盘。
+    async function importCustomIcon() {
+        if (iconBusy) return
+        setIconError(null)
+        setIconBusy(true)
+        try {
+            const file = await window.settings.importAppIcon()
+            if (!file || file.canceled) return
+            if (file.error) {
+                setIconError(
+                    intl.get("app.appIconImportError", { error: file.error })
+                )
+                return
+            }
+            const raster = await rasterizeIcon(
+                file as { kind: "svg" | "png"; text?: string; dataUrl?: string }
+            )
+            const result = await window.settings.applyCustomIcon(raster)
+            if (!result || !result.ok) {
+                setIconError(
+                    intl.get("app.appIconImportError", {
+                        error: result?.error ?? "",
+                    })
+                )
+                return
+            }
+            setCustomIcon(raster.png256)
+            setAppIconState(AppIcon.Custom)
+        } catch (error) {
+            setIconError(
+                intl.get("app.appIconImportError", {
+                    error: String((error as Error)?.message ?? error),
+                })
+            )
+        } finally {
+            setIconBusy(false)
+        }
+    }
+
+    async function clearCustomIcon() {
+        if (iconBusy) return
+        setIconBusy(true)
+        try {
+            await window.settings.clearCustomIcon()
+            setCustomIcon(null)
+            setAppIconState(window.settings.getAppIcon())
+        } finally {
+            setIconBusy(false)
+        }
     }
 
     const languageOptions = [
@@ -313,32 +552,86 @@ function AppTab({
             <Field
                 label={intl.get("app.appIcon")}
                 hint={intl.get("app.appIconHint")}>
-                <RadioGroup
-                    layout="horizontal"
-                    value={appIcon}
-                    onChange={(_, data) => {
-                        const value = data.value as AppIcon
-                        window.settings.setAppIcon(value)
-                        setAppIconState(value)
-                    }}>
-                    {APP_ICON_OPTIONS.map(option => (
+                <div className={classes.iconBlock}>
+                    <RadioGroup
+                        layout="horizontal"
+                        value={appIcon}
+                        onChange={(_, data) => {
+                            const value = data.value as AppIcon
+                            if (value === AppIcon.Custom && !customIcon) {
+                                // 还没导入过就先让用户挑文件，导入成功再选中
+                                importCustomIcon()
+                                return
+                            }
+                            window.settings.setAppIcon(value)
+                            setAppIconState(value)
+                        }}>
+                        {APP_ICON_OPTIONS.map(option => (
+                            <Radio
+                                key={option.value}
+                                value={option.value}
+                                label={
+                                    <span className={classes.iconChoice}>
+                                        <img
+                                            className={classes.iconPreview}
+                                            src={option.file}
+                                            alt=""
+                                            draggable={false}
+                                        />
+                                        {intl.get(option.key)}
+                                    </span>
+                                }
+                            />
+                        ))}
                         <Radio
-                            key={option.value}
-                            value={option.value}
+                            value={AppIcon.Custom}
                             label={
                                 <span className={classes.iconChoice}>
-                                    <img
-                                        className={classes.iconPreview}
-                                        src={option.file}
-                                        alt=""
-                                        draggable={false}
-                                    />
-                                    {intl.get(option.key)}
+                                    {customIcon ? (
+                                        <img
+                                            className={classes.iconPreview}
+                                            src={customIcon}
+                                            alt=""
+                                            draggable={false}
+                                        />
+                                    ) : null}
+                                    {intl.get("app.appIconCustom")}
                                 </span>
                             }
                         />
-                    ))}
-                </RadioGroup>
+                    </RadioGroup>
+                    <div className={classes.iconActions}>
+                        <Button
+                            size="small"
+                            disabled={iconBusy}
+                            onClick={importCustomIcon}>
+                            {customIcon
+                                ? intl.get("app.appIconReplace")
+                                : intl.get("app.appIconImport")}
+                        </Button>
+                        {customIcon ? (
+                            <Button
+                                size="small"
+                                appearance="subtle"
+                                disabled={iconBusy}
+                                onClick={clearCustomIcon}>
+                                {intl.get("app.appIconRemove")}
+                            </Button>
+                        ) : null}
+                        {iconBusy ? (
+                            <Spinner size="extra-tiny" />
+                        ) : (
+                            <Text size={200} className={classes.hint}>
+                                {intl.get("app.appIconCustomHint")}
+                            </Text>
+                        )}
+                    </div>
+                    {iconError ? (
+                        <Text size={200} className={classes.errorText}>
+                            {iconError}
+                        </Text>
+                    ) : null}
+                </div>
             </Field>
 
             <Field

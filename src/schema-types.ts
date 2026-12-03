@@ -208,9 +208,11 @@ export const enum ThemeSettings {
 }
 
 // 任务栏/窗口图标版本，对应 dist/icons 下的两版 png（见 main/settings.ts）。
+// Custom 是用户自己导进来的图，落在 userData/icons 下，不进 asar。
 export const enum AppIcon {
     Default = "default",
     Orange = "orange",
+    Custom = "custom",
 }
 
 export const enum SearchEngines {
@@ -371,6 +373,8 @@ export type SchemaTypes = {
     sourceBrowsers: Record<string, string>
     // Window / taskbar icon variant (see AppIcon).
     appIcon: AppIcon
+    // 自定义图标导入时取的代表色，进度条等强调色跟着它走。
+    appIconAccent?: string
     // Flash the taskbar button only when this many new articles arrived in one
     // fetch round. 0 disables flashing (see main/utils.ts).
     attentionThreshold: number

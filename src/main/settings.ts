@@ -26,12 +26,14 @@ import {
     app,
     nativeImage,
     shell,
+    dialog,
 } from "electron"
 import * as path from "node:path"
 import * as fs from "node:fs"
 import { spawn } from "node:child_process"
 import { WindowManager } from "./window"
 import { rememberSourceBrowser, transformLovefieldRules } from "./utils"
+import { buildIco, IconFrame } from "./icon-ico"
 export const store = new Store<SchemaTypes>({ cache: true })
 
 const GROUPS_STORE_KEY = "sourceGroups"
@@ -191,29 +193,57 @@ export function setThemeListener(manager: WindowManager) {
 }
 
 // Windows/Linux 的任务栏图标来自 exe 内置图标，只有设到窗口上才能换掉；
-// mac 走 dock。两版图标都是 dist/icons 下的 png（随包一起分发）。
+// mac 走 dock。default / orange 是 dist/icons 下随包分发的 png；custom 是
+// 用户在设置里导入的图，落在 userData/icons 下（asar 只读，写不进去）。
 const APP_ICON_STORE_KEY = "appIcon"
+const APP_ICON_ACCENT_STORE_KEY = "appIconAccent"
 const APP_ICON_FILES: Record<AppIcon, string> = {
     [AppIcon.Default]: "app-icon.png",
     [AppIcon.Orange]: "app-icon-orange.png",
+    [AppIcon.Custom]: "app-icon-custom.png",
 }
 const APP_ICON_ICO_FILES: Record<AppIcon, string> = {
     [AppIcon.Default]: "app-icon.ico",
     [AppIcon.Orange]: "app-icon-orange.ico",
+    [AppIcon.Custom]: "app-icon-custom.ico",
 }
 let iconManager: WindowManager = null
 
+function customIconDir() {
+    return path.join(app.getPath("userData"), "icons")
+}
+
+// 自定义图标没导入过就不能选中它，否则窗口图标会变成空图。
+function hasCustomIcon(): boolean {
+    try {
+        return (
+            fs.statSync(path.join(customIconDir(), APP_ICON_FILES[AppIcon.Custom]))
+                .size > 0
+        )
+    } catch {
+        return false
+    }
+}
+
 export function getAppIconSettings(): AppIcon {
     const stored = store.get(APP_ICON_STORE_KEY, AppIcon.Default)
+    if (stored === AppIcon.Custom) {
+        return hasCustomIcon() ? AppIcon.Custom : AppIcon.Default
+    }
     return APP_ICON_FILES[stored] ? stored : AppIcon.Default
+}
+
+// 自定义图标不在 asar 里，取图路径要单独算。
+function iconSourcePath(icon: AppIcon, name: string) {
+    return icon === AppIcon.Custom
+        ? path.join(customIconDir(), name)
+        : path.join(app.getAppPath(), "dist", "icons", name)
 }
 
 export function applyAppIcon(manager: WindowManager, icon: AppIcon) {
     if (!manager || !manager.hasWindow()) return
     const file = APP_ICON_FILES[icon] ?? APP_ICON_FILES[AppIcon.Default]
-    const image = nativeImage.createFromPath(
-        path.join(app.getAppPath(), "dist", "icons", file)
-    )
+    const image = nativeImage.createFromPath(iconSourcePath(icon, file))
     if (image.isEmpty()) return
     if (process.platform === "darwin") {
         app.dock?.setIcon(image)
@@ -237,10 +267,14 @@ function pinnedTaskBarFolder() {
 
 // ico 不能放在 asar 里给资源管理器读，先复制一份到用户数据目录。
 // 旧版本生成的 ico 只有 PNG 段，资源管理器读不出来会退回 exe 图标，这里按大小比对覆盖。
+// 自定义图标的 ico 本来就在用户数据目录，不用搬。
 function ensureIcoFile(icon: AppIcon): { file: string; replaced: boolean } {
     const name = APP_ICON_ICO_FILES[icon]
-    const dir = path.join(app.getPath("userData"), "icons")
+    const dir = customIconDir()
     const dest = path.join(dir, name)
+    if (icon === AppIcon.Custom) {
+        return { file: dest, replaced: false }
+    }
     const src = path.join(app.getAppPath(), "dist", "icons", name)
     let replaced = false
     try {
@@ -297,7 +331,10 @@ function syncPinnedAppIcon(icon: AppIcon, explicit: boolean) {
     try {
         const folder = pinnedTaskBarFolder()
         if (!fs.existsSync(folder)) return
-        const orangeIco = path.join(app.getPath("userData"), "icons", APP_ICON_ICO_FILES[AppIcon.Orange])
+        // 这两版图标是我们自己写进快捷方式的，识别时要认全
+        const managedIcons = [AppIcon.Orange, AppIcon.Custom].map(name =>
+            path.join(customIconDir(), APP_ICON_ICO_FILES[name])
+        )
         for (const name of fs.readdirSync(folder)) {
             if (!name.toLowerCase().endsWith(".lnk")) continue
             const lnk = path.join(folder, name)
@@ -308,11 +345,14 @@ function syncPinnedAppIcon(icon: AppIcon, explicit: boolean) {
                 continue
             }
             if (!samePath(link.target, process.execPath)) continue
-            const managed = samePath(link.icon, orangeIco) || samePath(link.icon, process.execPath) || !link.icon
+            const managed =
+                managedIcons.some(p => samePath(link.icon, p)) ||
+                samePath(link.icon, process.execPath) ||
+                !link.icon
             if (!explicit && !managed) continue
             let want: { icon: string; iconIndex: number }
-            if (icon === AppIcon.Orange) {
-                const prepared = ensureIcoFile(AppIcon.Orange)
+            if (icon === AppIcon.Orange || icon === AppIcon.Custom) {
+                const prepared = ensureIcoFile(icon)
                 want = { icon: prepared.file, iconIndex: 0 }
                 // ico 文件本身刚被换成新格式时，快捷方式里的路径没变也要让资源管理器重读
                 if (prepared.replaced) changed.push(lnk)
@@ -350,6 +390,12 @@ ipcMain.on("get-app-icon", event => {
 })
 ipcMain.handle("set-app-icon", (_, icon: AppIcon) => {
     const value = APP_ICON_FILES[icon] ? icon : AppIcon.Default
+    if (value === AppIcon.Custom && !hasCustomIcon()) {
+        store.set(APP_ICON_STORE_KEY, AppIcon.Default)
+        applyAppIcon(iconManager, AppIcon.Default)
+        syncPinnedAppIcon(AppIcon.Default, true)
+        return
+    }
     store.set(APP_ICON_STORE_KEY, value)
     applyAppIcon(iconManager, value)
     syncPinnedAppIcon(value, true)
@@ -357,6 +403,129 @@ ipcMain.handle("set-app-icon", (_, icon: AppIcon) => {
 export function setAppIconListener(manager: WindowManager) {
     iconManager = manager
 }
+
+// ------------------------------------------------ 自定义图标（设置里导入）
+// 栅格化放在渲染进程做：那边有 canvas，SVG 直接画就行；主进程没有图像库，
+// 一旦为这事引入 sharp/jimp 就是给安装包加几十 MB。渲染进程把画好的各尺寸
+// RGBA 传回来，主进程只负责落盘和拼 ico。
+export interface ImportedIconFile {
+    canceled: boolean
+    name?: string
+    kind?: "svg" | "png"
+    text?: string
+    dataUrl?: string
+    error?: string
+}
+
+export interface CustomIconPayload {
+    /** 256×256 的 PNG data URL，同时用作窗口图标和 ico 的 256 帧。 */
+    png256: string
+    /** 小尺寸帧，RGBA 行优先。 */
+    frames: { size: number; rgba: Uint8Array }[]
+    /** 从图标里取的代表色，进度条等强调色跟着它走。 */
+    accent?: string
+}
+
+ipcMain.handle("import-app-icon", async event => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const result = await dialog.showOpenDialog(win, {
+        title: "选择图标",
+        properties: ["openFile"],
+        filters: [
+            { name: "图标（SVG / PNG）", extensions: ["svg", "png"] },
+            { name: "所有文件", extensions: ["*"] },
+        ],
+    })
+    if (result.canceled || result.filePaths.length === 0) {
+        return { canceled: true } as ImportedIconFile
+    }
+    const file = result.filePaths[0]
+    try {
+        if (path.extname(file).toLowerCase() === ".svg") {
+            return {
+                canceled: false,
+                name: path.basename(file),
+                kind: "svg",
+                text: fs.readFileSync(file, "utf8"),
+            } as ImportedIconFile
+        }
+        const data = fs.readFileSync(file)
+        return {
+            canceled: false,
+            name: path.basename(file),
+            kind: "png",
+            dataUrl: `data:image/png;base64,${data.toString("base64")}`,
+        } as ImportedIconFile
+    } catch (error) {
+        return {
+            canceled: false,
+            error: String((error as Error)?.message ?? error),
+        } as ImportedIconFile
+    }
+})
+
+ipcMain.on("get-custom-icon", event => {
+    try {
+        const data = fs.readFileSync(
+            path.join(customIconDir(), APP_ICON_FILES[AppIcon.Custom])
+        )
+        event.returnValue = `data:image/png;base64,${data.toString("base64")}`
+    } catch {
+        event.returnValue = null
+    }
+})
+
+ipcMain.handle(
+    "apply-custom-icon",
+    (_, payload: CustomIconPayload): { ok: boolean; error?: string } => {
+        try {
+            const png = Buffer.from(
+                payload.png256.replace(/^data:image\/png;base64,/, ""),
+                "base64"
+            )
+            const frames: IconFrame[] = payload.frames.map(frame => ({
+                size: frame.size,
+                // IPC 的结构化克隆会把 Uint8Array 原样带过来，这里拷成 Buffer
+                rgba: Buffer.from(frame.rgba),
+            }))
+            const ico = buildIco(frames, png)
+            const dir = customIconDir()
+            fs.mkdirSync(dir, { recursive: true })
+            fs.writeFileSync(path.join(dir, APP_ICON_FILES[AppIcon.Custom]), png)
+            fs.writeFileSync(
+                path.join(dir, APP_ICON_ICO_FILES[AppIcon.Custom]),
+                ico
+            )
+            if (payload.accent && /^#[0-9a-f]{6}$/i.test(payload.accent)) {
+                store.set(APP_ICON_ACCENT_STORE_KEY, payload.accent)
+            }
+            store.set(APP_ICON_STORE_KEY, AppIcon.Custom)
+            applyAppIcon(iconManager, AppIcon.Custom)
+            syncPinnedAppIcon(AppIcon.Custom, true)
+            return { ok: true }
+        } catch (error) {
+            return { ok: false, error: String((error as Error)?.message ?? error) }
+        }
+    }
+)
+
+ipcMain.handle("clear-custom-icon", (): { ok: boolean } => {
+    try {
+        for (const name of [
+            APP_ICON_FILES[AppIcon.Custom],
+            APP_ICON_ICO_FILES[AppIcon.Custom],
+        ]) {
+            fs.rmSync(path.join(customIconDir(), name), { force: true })
+        }
+    } catch {}
+    const current = getAppIconSettings()
+    if (current === AppIcon.Custom || !hasCustomIcon()) {
+        store.set(APP_ICON_STORE_KEY, AppIcon.Default)
+        applyAppIcon(iconManager, AppIcon.Default)
+        syncPinnedAppIcon(AppIcon.Default, true)
+    }
+    return { ok: true }
+})
 
 // 本轮新增多少条才闪任务栏。0 = 不闪（见 ATTENTION_THRESHOLD_OPTIONS）。
 const ATTENTION_THRESHOLD_STORE_KEY = "attentionThreshold"

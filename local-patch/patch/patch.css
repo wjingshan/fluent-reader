@@ -62,8 +62,8 @@
     display: block;
     width: 0;
     height: 100%;
-    /* Fallback sky blue until the bridge reports which icon the user picked. */
-    background: #8fb8e2;
+    /* Fallback sky blue; a custom icon sets --fr-accent from its own artwork. */
+    background: var(--fr-accent, #8fb8e2);
 }
 
 /* Logo palette: tools/icon-sync/sync-icon.py rewrites the blocks below from the

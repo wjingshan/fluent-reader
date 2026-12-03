@@ -286,12 +286,15 @@ function startEagleBridge() {
 function injectBridge(contents) {
     if (!eagleBridge) return
     if (contents.isDestroyed()) return
+    const icon = readAppIcon()
     const payload = JSON.stringify({
         port: eagleBridge.port,
         token: eagleBridge.token,
         // The renderer keeps its accents (the clip progress bar) on the same
-        // palette as the taskbar icon the user picked in settings.
-        icon: readAppIcon(),
+        // palette as the taskbar icon the user picked in settings. custom is
+        // whatever icon the user imported; its accent is stored next to it.
+        icon: icon.value,
+        accent: icon.accent,
     })
     contents
         .executeJavaScript(
@@ -303,19 +306,29 @@ function injectBridge(contents) {
 // The icon choice lives in the app's own config.json. Re-injecting on every
 // write keeps the accent live when the user flips it in settings, without the
 // patch having to know anything else about how settings work.
-const APP_ICON_VALUES = new Set(["default", "orange"])
+const APP_ICON_VALUES = new Set(["default", "orange", "custom"])
+const HEX_COLOUR = /^#[0-9a-f]{6}$/i
 
 function configPath() {
     return path.join(app.getPath("userData"), "config.json")
 }
 
+// { value, accent }: custom icons carry an accent sampled from the image, the
+// two built-in variants fall back to their own CSS blocks.
 function readAppIcon() {
     try {
         const raw = fs.readFileSync(configPath(), "utf8")
-        const value = JSON.parse(raw).appIcon
-        return APP_ICON_VALUES.has(value) ? value : "default"
+        const config = JSON.parse(raw)
+        const value = APP_ICON_VALUES.has(config.appIcon)
+            ? config.appIcon
+            : "default"
+        const accent =
+            value === "custom" && HEX_COLOUR.test(config.appIconAccent || "")
+                ? config.appIconAccent
+                : null
+        return { value, accent }
     } catch (e) {
-        return "default"
+        return { value: "default", accent: null }
     }
 }
 
