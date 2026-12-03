@@ -62,7 +62,12 @@
     display: block;
     width: 0;
     height: 100%;
-    background: #ffffffd9;
+    /* Logo palette: sky blue by default, bright orange for the orange icon. */
+    background: #8fb8e2;
+}
+
+html[data-fr-icon="orange"] .fr-media > .fr-progress > i {
+    background: #fea157;
 }
 
 .fr-media.fr-video-broken > video.fr-zoom {

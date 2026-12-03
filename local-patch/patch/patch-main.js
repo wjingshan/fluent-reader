@@ -289,10 +289,56 @@ function injectBridge(contents) {
     const payload = JSON.stringify({
         port: eagleBridge.port,
         token: eagleBridge.token,
+        // The renderer keeps its accents (the clip progress bar) on the same
+        // palette as the taskbar icon the user picked in settings.
+        icon: readAppIcon(),
     })
     contents
-        .executeJavaScript(`window.__frEagle = ${payload}; true;`)
+        .executeJavaScript(
+            `window.__frEagle = ${payload}; window.dispatchEvent(new Event("fr-bridge")); true;`
+        )
         .catch(err => trace("bridge inject failed:", err.message))
+}
+
+// The icon choice lives in the app's own config.json. Re-injecting on every
+// write keeps the accent live when the user flips it in settings, without the
+// patch having to know anything else about how settings work.
+const APP_ICON_VALUES = new Set(["default", "orange"])
+
+function configPath() {
+    return path.join(app.getPath("userData"), "config.json")
+}
+
+function readAppIcon() {
+    try {
+        const raw = fs.readFileSync(configPath(), "utf8")
+        const value = JSON.parse(raw).appIcon
+        return APP_ICON_VALUES.has(value) ? value : "default"
+    } catch (e) {
+        return "default"
+    }
+}
+
+let iconWatcher = null
+let iconWatchTimer = null
+
+function watchAppIcon() {
+    if (iconWatcher) return
+    try {
+        iconWatcher = fs.watch(configPath(), { persistent: false }, () => {
+            if (iconWatchTimer) return
+            // electron-store rewrites the file in one go, but the event often
+            // fires before the bytes land; wait a beat and read it once.
+            iconWatchTimer = setTimeout(() => {
+                iconWatchTimer = null
+                for (const contents of knownContents) injectBridge(contents)
+            }, 250)
+        })
+        iconWatcher.on("error", err => trace("icon watch error:", err.message))
+        trace("watching app icon")
+    } catch (e) {
+        trace("icon watch failed", e && e.message)
+    }
 }
 
 // Debug switch must be set before the app is ready, and the Electron build here
@@ -332,6 +378,7 @@ app.whenReady().then(() => {
     trace("app ready")
     installWebRequest(session.defaultSession)
     startEagleBridge()
+    watchAppIcon()
 })
 
 // Self-check: no devtools needed. Waits for the card list, then reports what

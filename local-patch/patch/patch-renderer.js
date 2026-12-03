@@ -716,6 +716,16 @@
         true
     )
 
+    // ------------------------------------------------------------ accent palette
+    // Accents (currently the clip progress bar) follow the taskbar icon variant
+    // picked in settings. The main-process shim reads it from config.json and
+    // hands it over with the Eagle bridge, re-sending when the setting changes.
+    function applyIconAccent() {
+        const icon = (window.__frEagle && window.__frEagle.icon) || ""
+        document.documentElement.dataset.frIcon =
+            icon === "orange" ? "orange" : "default"
+    }
+
     // ------------------------------------------------------- refresh feedback
     //
     // The app refreshes silently: when the fetch succeeds but every article is
@@ -974,6 +984,8 @@
             attributes: true,
             attributeFilter: ["data-fr-media-url", "data-fr-media-kind"],
         })
+        applyIconAccent()
+        window.addEventListener("fr-bridge", applyIconAccent)
         scan(document.body)
         log("ready")
     }
