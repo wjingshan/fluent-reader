@@ -1,6 +1,6 @@
 {
   "name": "fluent-reader",
-  "version": "1.6.0-wj.12",
+  "version": "1.6.0-wj.13",
   "description": "Modern desktop RSS reader",
   "main": "./dist/patch-main.js",
   "scripts": {

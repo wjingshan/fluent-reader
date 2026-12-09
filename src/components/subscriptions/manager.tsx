@@ -38,6 +38,7 @@ import SourceTable, { ManagerSort } from "./source-table"
 import SourceInspector from "./source-inspector"
 import SelectionInspector from "./selection-inspector"
 import CommandPalette, { ManagerCommand } from "./command-palette"
+import { ManagerBand, ManagerSurface } from "./motion"
 
 const TOAST_MS = 6000
 
@@ -595,8 +596,8 @@ const SubscriptionManager: React.FC = () => {
             : 0
 
     return createPortal(
-        <div className={classes.root}>
-            <div className={classes.header}>
+        <ManagerSurface><div className={classes.root}>
+            <ManagerBand delay={0} distance={8}><div className={classes.header}>
                 <Button
                     appearance="subtle"
                     className={classes.backButton}
@@ -655,8 +656,8 @@ const SubscriptionManager: React.FC = () => {
                         onClick={closeAll}
                     />
                 </div>
-            </div>
-            <div className={classes.addBar}>
+            </div></ManagerBand>
+            <ManagerBand delay={40} distance={12}><div className={classes.addBar}>
                 <Input
                     ref={addRef}
                     className={classes.addInput}
@@ -674,8 +675,8 @@ const SubscriptionManager: React.FC = () => {
                     onClick={() => void submitAdd()}>
                     {intl.get("subs.addConfirm")}
                 </Button>
-            </div>
-            <div className={classes.body}>
+            </div></ManagerBand>
+            <ManagerBand delay={80} distance={16}><div className={classes.body}>
                 <GroupTree
                     groups={groups}
                     sources={sources}
@@ -869,7 +870,7 @@ const SubscriptionManager: React.FC = () => {
                         </div>
                     </div>
                 )}
-            </div>
+            </div></ManagerBand>
             {paletteOpen && (
                 <CommandPalette
                     commands={commands}
@@ -894,7 +895,7 @@ const SubscriptionManager: React.FC = () => {
                     </button>
                 </div>
             )}
-        </div>,
+        </div></ManagerSurface>,
         // Portal next to #root (inside the FluentProvider) so the manager keeps
         // the v9 theme variables while staying above the reader layout.
         document.getElementById("root")?.parentElement ?? document.body
