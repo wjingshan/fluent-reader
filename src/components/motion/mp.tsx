@@ -185,6 +185,10 @@ const useCountStyles = makeStyles({
         "borderRadius": "50%",
         "border": `2.5px solid ${tokens.colorBrandStroke1}`,
         "pointerEvents": "none",
+        // The ring must be gone once it has played: without `forwards` the
+        // element snaps back to the base style and stays as a stray circle
+        // around the number.
+        "opacity": 0,
         "animationName": {
             from: { transform: "scale(1)", opacity: 0.5 },
             to: { transform: "scale(2.33)", opacity: 0 },
@@ -192,6 +196,7 @@ const useCountStyles = makeStyles({
         // r 12 → 28 = ×2.33, over 0.5 s
         "animationDuration": "0.5s",
         "animationTimingFunction": MP_LINEAR,
+        "animationFillMode": "forwards",
         "@media (prefers-reduced-motion: reduce)": { display: "none" },
     },
 })
