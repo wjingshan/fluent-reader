@@ -337,8 +337,20 @@ const GroupTree: React.FC<GroupTreeProps> = props => {
                                     icon={<Icon iconName="Delete" />}
                                 />
                             </div>
-                            {isOpen &&
-                                members.map(source => (
+                            {/* #052: the group's rows stay mounted so the row can
+                                grow 0 → its height over 0.35 s and push the rows
+                                below it down. */}
+                            <div
+                                className={mergeClasses(
+                                    classes.treeChildren,
+                                    isOpen && classes.treeChildrenOpen
+                                )}>
+                                <div
+                                    className={mergeClasses(
+                                        classes.treeChildrenInner,
+                                        isOpen && classes.treeChildrenInnerOpen
+                                    )}>
+                            {members.map(source => (
                                     <div
                                         key={source.sid}
                                         className={mergeClasses(
@@ -379,7 +391,7 @@ const GroupTree: React.FC<GroupTreeProps> = props => {
                                         )}
                                     </div>
                                 ))}
-                            {isOpen && members.length === 0 && (
+                            {members.length === 0 && (
                                 <div
                                     className={mergeClasses(
                                         classes.treeItem,
@@ -394,6 +406,8 @@ const GroupTree: React.FC<GroupTreeProps> = props => {
                                     </span>
                                 </div>
                             )}
+                                </div>
+                            </div>
                         </React.Fragment>
                     )
                 })}

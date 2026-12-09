@@ -7,6 +7,7 @@ import {
     mergeClasses,
 } from "@fluentui/react-components"
 import { useManagerStyles } from "./styles"
+import { Checkmark12Filled } from "@fluentui/react-icons"
 import {
     ALERT_TONE,
     groupTone,
@@ -144,6 +145,15 @@ const SourceTable: React.FC<SourceTableProps> = props => {
                             filterKey === chip.key && classes.chipActive
                         )}
                         onClick={() => props.onFilter(chip.key)}>
+                        {/* #061: the check takes the 18 px the chip grows by. */}
+                        <span
+                            className={mergeClasses(
+                                classes.chipCheck,
+                                filterKey === chip.key && classes.chipCheckOn
+                            )}
+                            aria-hidden="true">
+                            <Checkmark12Filled />
+                        </span>
                         {chip.label}
                         <span
                             className={mergeClasses(

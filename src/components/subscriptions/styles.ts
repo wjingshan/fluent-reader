@@ -3,19 +3,34 @@ import { makeStyles, tokens } from "@fluentui/react-components"
 // Styles for the subscription manager. Everything is scoped here so the page
 // does not depend on the global settings CSS.
 export const useManagerStyles = makeStyles({
+    // Motion Prompt #050 · MIT License (c) 2026 Shohei Ohtaki
+    // https://showheyohtaki.github.io/motion-prompt/#050
+    // The panel slides in from the left edge over 0.38 s easeOutCubic
+    // (x = −100% + 100%·a). The element dims the page behind with a 0.36 scrim;
+    // here the drawer is the whole window, so there is nothing left to dim.
     root: {
-        position: "fixed",
-        top: "0",
-        left: "0",
-        right: "0",
-        bottom: "0",
-        zIndex: 60,
-        display: "flex",
-        flexDirection: "column",
-        backgroundColor: tokens.colorNeutralBackground3,
-        color: tokens.colorNeutralForeground1,
-        fontSize: tokens.fontSizeBase300,
-        overflow: "hidden",
+        "position": "fixed",
+        "top": "0",
+        "left": "0",
+        "right": "0",
+        "bottom": "0",
+        "zIndex": 60,
+        "display": "flex",
+        "flexDirection": "column",
+        "backgroundColor": tokens.colorNeutralBackground3,
+        "color": tokens.colorNeutralForeground1,
+        "fontSize": tokens.fontSizeBase300,
+        "overflow": "hidden",
+        "animationName": {
+            from: { transform: "translateX(-100%)" },
+            to: { transform: "translateX(0)" },
+        },
+        "animationDuration": "0.38s",
+        "animationTimingFunction": "cubic-bezier(0.215, 0.61, 0.355, 1)",
+        "animationFillMode": "backwards",
+        "@media (prefers-reduced-motion: reduce)": {
+            animationDuration: "1ms",
+        },
     },
     header: {
         display: "flex",
@@ -141,14 +156,52 @@ export const useManagerStyles = makeStyles({
             backgroundColor: tokens.colorNeutralBackground1,
         },
     },
+    // Motion Prompt #052 · MIT License (c) 2026 Shohei Ohtaki
+    // https://showheyohtaki.github.io/motion-prompt/#052
+    // The row grows and pushes the rows below it down over 0.35 s
+    // easeInOutCubic; the chevron turns with it. (The element rotates 180°
+    // because its chevron points down; this tree's points right, so it is the
+    // same swing to 90°.)
     treeChevron: {
         width: "14px",
         height: "14px",
         flexShrink: 0,
         color: tokens.colorNeutralForeground3,
+        transitionProperty: "transform, color",
+        transitionDuration: "0.35s",
+        transitionTimingFunction: "cubic-bezier(0.645, 0.045, 0.355, 1)",
+        "@media (prefers-reduced-motion: reduce)": {
+            transitionDuration: "1ms",
+        },
     },
     treeChevronOpen: {
         transform: "rotate(90deg)",
+        color: tokens.colorBrandForeground1,
+    },
+    treeChildren: {
+        "display": "grid",
+        "gridTemplateRows": "0fr",
+        "transitionProperty": "grid-template-rows",
+        "transitionDuration": "0.35s",
+        "transitionTimingFunction": "cubic-bezier(0.645, 0.045, 0.355, 1)",
+        "@media (prefers-reduced-motion: reduce)": {
+            transitionDuration: "1ms",
+        },
+    },
+    treeChildrenOpen: {
+        gridTemplateRows: "1fr",
+    },
+    treeChildrenInner: {
+        "minHeight": "0",
+        "overflow": "hidden",
+        "opacity": 0,
+        "transitionProperty": "opacity",
+        "transitionDuration": "0.35s",
+        "transitionTimingFunction": "cubic-bezier(0.645, 0.045, 0.355, 1)",
+    },
+    // The element fades the revealed lines in with the same amount it opens by.
+    treeChildrenInnerOpen: {
+        opacity: 1,
     },
     treeDot: {
         width: "7px",
@@ -228,6 +281,10 @@ export const useManagerStyles = makeStyles({
         backgroundColor: tokens.colorNeutralBackground1,
         overflowX: "auto",
     },
+    // Motion Prompt #061 · MIT License (c) 2026 Shohei Ohtaki
+    // https://showheyohtaki.github.io/motion-prompt/#061
+    // Each change takes 0.15 s easeOutCubic: the chip widens 18 px to make room
+    // for a check mark, and its fill, border and text turn brand blue.
     chip: {
         "height": "28px",
         "padding": "0 11px",
@@ -238,9 +295,41 @@ export const useManagerStyles = makeStyles({
         "fontSize": tokens.fontSizeBase200,
         "whiteSpace": "nowrap",
         "cursor": "pointer",
+        "display": "inline-flex",
+        "alignItems": "center",
+        "flexShrink": 0,
+        "transitionProperty":
+            "background-color, border-color, color, padding-left",
+        "transitionDuration": "0.15s",
+        "transitionTimingFunction": "cubic-bezier(0.215, 0.61, 0.355, 1)",
         ":hover": {
             backgroundColor: tokens.colorNeutralBackground4,
         },
+        "@media (prefers-reduced-motion: reduce)": {
+            transitionDuration: "1ms",
+        },
+    },
+    // 12 px check + 6 px gap = the 18 px the chip grows by when it turns on.
+    // Kept mounted at zero width so the chip's own width can transition.
+    chipCheck: {
+        "display": "inline-flex",
+        "alignItems": "center",
+        "justifyContent": "center",
+        "width": "0px",
+        "overflow": "hidden",
+        "opacity": 0,
+        "color": tokens.colorBrandForeground1,
+        "transitionProperty": "width, opacity, margin-right",
+        "transitionDuration": "0.15s",
+        "transitionTimingFunction": "cubic-bezier(0.215, 0.61, 0.355, 1)",
+        "@media (prefers-reduced-motion: reduce)": {
+            transitionDuration: "1ms",
+        },
+    },
+    chipCheckOn: {
+        width: "12px",
+        opacity: 1,
+        marginRight: "6px",
     },
     chipActive: {
         "backgroundColor": tokens.colorNeutralBackground1,
@@ -662,23 +751,69 @@ export const useManagerStyles = makeStyles({
     },
 
     /* ---------- undo toast ---------- */
+    // Motion Prompt #056 · MIT License (c) 2026 Shohei Ohtaki
+    // https://showheyohtaki.github.io/motion-prompt/#056
+    // Slides in 240 px from the right over 0.35 s easeOutCubic, holds while a
+    // 3 px time bar shrinks linearly, then slides out over 0.35 s
+    // easeInOutCubic (see toastClosing).
     toast: {
+        "position": "absolute",
+        "left": "50%",
+        "bottom": "64px",
+        "transform": "translateX(-50%)",
+        "zIndex": 5,
+        "display": "flex",
+        "alignItems": "center",
+        "gap": "10px",
+        "padding": "8px 10px 8px 16px",
+        "borderRadius": "8px",
+        "backgroundColor": tokens.colorNeutralBackgroundInverted,
+        "color": tokens.colorNeutralForegroundInverted,
+        "boxShadow": tokens.shadow16,
+        "fontSize": tokens.fontSizeBase200,
+        "maxWidth": "560px",
+        "whiteSpace": "nowrap",
+        "overflow": "hidden",
+        "animationName": {
+            from: { transform: "translateX(calc(-50% + 240px))" },
+            to: { transform: "translateX(-50%)" },
+        },
+        "animationDuration": "0.35s",
+        "animationTimingFunction": "cubic-bezier(0.215, 0.61, 0.355, 1)",
+        "animationFillMode": "backwards",
+        "transitionProperty": "transform",
+        "transitionDuration": "0.35s",
+        "transitionTimingFunction": "cubic-bezier(0.645, 0.045, 0.355, 1)",
+        "@media (prefers-reduced-motion: reduce)": {
+            animationDuration: "1ms",
+            transitionDuration: "1ms",
+        },
+    },
+    toastClosing: {
+        transform: "translateX(calc(-50% + 240px))",
+    },
+    // The time-left line: shrinks over the toast's visible life (TOAST_MS minus
+    // the 0.35 s exit), linearly, as in the element.
+    toastLife: {
         position: "absolute",
-        left: "50%",
-        bottom: "64px",
-        transform: "translateX(-50%)",
-        zIndex: 5,
-        display: "flex",
-        alignItems: "center",
-        gap: "10px",
-        padding: "8px 10px 8px 16px",
-        borderRadius: "8px",
-        backgroundColor: tokens.colorNeutralBackgroundInverted,
-        color: tokens.colorNeutralForegroundInverted,
-        boxShadow: tokens.shadow16,
-        fontSize: tokens.fontSizeBase200,
-        maxWidth: "560px",
-        whiteSpace: "nowrap",
+        left: "10px",
+        right: "10px",
+        bottom: "4px",
+        height: "3px",
+        borderRadius: "1.5px",
+        backgroundColor: tokens.colorBrandStroke2,
+        transformOrigin: "left center",
+        animationName: {
+            from: { transform: "scaleX(1)" },
+            to: { transform: "scaleX(0)" },
+        },
+        animationDuration: "5.65s",
+        animationTimingFunction: "linear",
+        animationFillMode: "forwards",
+        "@media (prefers-reduced-motion: reduce)": {
+            animationDuration: "5.65s",
+            animationName: "none",
+        },
     },
     toastUndo: {
         "background": "none",
@@ -820,6 +955,10 @@ export const useManagerStyles = makeStyles({
     },
 
     /* ---------- command palette ---------- */
+    // Motion Prompt #049 · MIT License (c) 2026 Shohei Ohtaki
+    // https://showheyohtaki.github.io/motion-prompt/#049
+    // Scrim rgba(18,20,28) to 0.42 opacity; the window scales 0.9 → 1 with it,
+    // both over 0.32 s easeOutCubic.
     paletteBackdrop: {
         position: "absolute",
         top: "0",
@@ -827,11 +966,21 @@ export const useManagerStyles = makeStyles({
         right: "0",
         bottom: "0",
         zIndex: 8,
-        backgroundColor: "rgba(0,0,0,0.28)",
+        backgroundColor: "rgba(18,20,28,0.42)",
         display: "flex",
         justifyContent: "center",
         alignItems: "flex-start",
         paddingTop: "12vh",
+        animationName: {
+            from: { opacity: 0 },
+            to: { opacity: 1 },
+        },
+        animationDuration: "0.32s",
+        animationTimingFunction: "cubic-bezier(0.215, 0.61, 0.355, 1)",
+        animationFillMode: "backwards",
+        "@media (prefers-reduced-motion: reduce)": {
+            animationDuration: "1ms",
+        },
     },
     palette: {
         width: "560px",
@@ -843,6 +992,16 @@ export const useManagerStyles = makeStyles({
         overflow: "hidden",
         display: "flex",
         flexDirection: "column",
+        animationName: {
+            from: { opacity: 0, transform: "scale(0.9)" },
+            to: { opacity: 1, transform: "scale(1)" },
+        },
+        animationDuration: "0.32s",
+        animationTimingFunction: "cubic-bezier(0.215, 0.61, 0.355, 1)",
+        animationFillMode: "backwards",
+        "@media (prefers-reduced-motion: reduce)": {
+            animationDuration: "1ms",
+        },
     },
     paletteInput: {
         border: "none",

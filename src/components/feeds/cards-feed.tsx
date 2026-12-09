@@ -10,6 +10,7 @@ import { FocusZone, List, AnimationClassNames } from "@fluentui/react"
 import { useFeedTabStop } from "../utils/hooks/useFeedTabStop"
 import { useAppSelector } from "../../scripts/reducer"
 import { FeedEnd } from "./feed-end"
+import { MPEmpty } from "../motion/mp"
 
 const useStyles = makeStyles({
     // The filler that keeps the last row aligned has to be as wide as one
@@ -103,7 +104,7 @@ const CardsFeed: React.FC<FeedProps> = props => {
                 />
                 <FeedEnd feed={props.feed} loadMore={props.loadMore} />
                 {props.items.length === 0 && (
-                    <div className="empty">{intl.get("article.empty")}</div>
+                    <MPEmpty text={intl.get("article.empty")} />
                 )}
             </FocusZone>
         )

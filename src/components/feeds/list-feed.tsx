@@ -9,6 +9,7 @@ import {
 } from "@fluentui/react"
 import { RSSItem } from "../../scripts/models/item"
 import { ViewType } from "../../schema-types"
+import { MPEmpty } from "../motion/mp"
 import ListCard from "../cards/list-card"
 import MagazineCard from "../cards/magazine-card"
 import CompactCard from "../cards/compact-card"
@@ -78,7 +79,7 @@ const ListFeed: React.FC<FeedProps> = props => {
                 />
                 <FeedEnd feed={props.feed} loadMore={props.loadMore} />
                 {props.items.length === 0 && (
-                    <div className="empty">{intl.get("article.empty")}</div>
+                    <MPEmpty text={intl.get("article.empty")} />
                 )}
             </FocusZone>
         )

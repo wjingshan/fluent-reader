@@ -9,6 +9,7 @@ import { RSSItem } from "../../scripts/models/item"
 import { useFeedTabStop } from "../utils/hooks/useFeedTabStop"
 import { useAppSelector } from "../../scripts/reducer"
 import { FeedEnd } from "./feed-end"
+import { MPEmpty } from "../motion/mp"
 
 // An article with several pictures is folded into one stack by default; after
 // expanding, the layout setting caps how many tiles it may occupy.
@@ -394,7 +395,7 @@ const WaterfallFeed: React.FC<FeedProps> = props => {
                 <FeedEnd feed={props.feed} loadMore={props.loadMore} />
                 {tiles.length === 0 && (
                     <div className={styles.empty}>
-                        {intl.get("article.empty")}
+                        <MPEmpty text={intl.get("article.empty")} />
                     </div>
                 )}
             </FocusZone>

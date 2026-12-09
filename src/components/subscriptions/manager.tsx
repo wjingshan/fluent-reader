@@ -41,6 +41,8 @@ import CommandPalette, { ManagerCommand } from "./command-palette"
 import { ManagerBand, ManagerSurface } from "./motion"
 
 const TOAST_MS = 6000
+// Motion Prompt #056: the toast slides out over 0.35 s before it is removed.
+const TOAST_EXIT_MS = 350
 
 interface ToastState {
     message: string
@@ -75,6 +77,7 @@ const SubscriptionManager: React.FC = () => {
     const searchRef = useRef<any>(null)
     const addRef = useRef<any>(null)
     const [toast, setToast] = useState<ToastState>(null)
+    const [toastClosing, setToastClosing] = useState(false)
     const toastCommitRef = useRef<() => void>(null)
     const toastTimerRef = useRef<number>(null)
 
@@ -87,32 +90,48 @@ const SubscriptionManager: React.FC = () => {
         }
         const commit = toastCommitRef.current
         toastCommitRef.current = null
+        setToastClosing(false)
         setToast(null)
         if (commit) commit()
+    }, [])
+
+    // Motion Prompt #056 · MIT License (c) 2026 Shohei Ohtaki
+    // https://showheyohtaki.github.io/motion-prompt/#056
+    // Slides the toast 240 px out to the right over 0.35 s easeInOutCubic,
+    // then runs whatever has to happen once it is off screen.
+    const slideOutToast = useCallback((finish: () => void) => {
+        if (toastTimerRef.current) {
+            clearTimeout(toastTimerRef.current)
+            toastTimerRef.current = null
+        }
+        setToastClosing(true)
+        toastTimerRef.current = window.setTimeout(() => {
+            toastTimerRef.current = null
+            setToastClosing(false)
+            finish()
+        }, TOAST_EXIT_MS) as unknown as number
     }, [])
 
     const showToast = useCallback(
         (message: string, opts: { undo?: () => void; commit?: () => void }) => {
             finalizeToast()
             toastCommitRef.current = opts.commit || null
+            setToastClosing(false)
             setToast({ message, undo: opts.undo })
+            // The exit starts early enough that the toast is gone at TOAST_MS.
             toastTimerRef.current = window.setTimeout(
-                finalizeToast,
-                TOAST_MS
+                () => slideOutToast(finalizeToast),
+                TOAST_MS - TOAST_EXIT_MS
             ) as unknown as number
         },
-        [finalizeToast]
+        [finalizeToast, slideOutToast]
     )
 
     const undoToast = () => {
         const undo = toast?.undo
-        if (toastTimerRef.current) {
-            clearTimeout(toastTimerRef.current)
-            toastTimerRef.current = null
-        }
         toastCommitRef.current = null
-        setToast(null)
         if (undo) undo()
+        slideOutToast(() => setToast(null))
     }
 
     useEffect(() => finalizeToast, [finalizeToast])
@@ -878,7 +897,11 @@ const SubscriptionManager: React.FC = () => {
                 />
             )}
             {toast && (
-                <div className={classes.toast}>
+                <div
+                    className={mergeClasses(
+                        classes.toast,
+                        toastClosing && classes.toastClosing
+                    )}>
                     <span>{toast.message}</span>
                     {toast.undo && (
                         <button
@@ -890,9 +913,11 @@ const SubscriptionManager: React.FC = () => {
                     <button
                         className={classes.toastClose}
                         title={intl.get("subs.dismiss")}
-                        onClick={finalizeToast}>
+                        onClick={() => slideOutToast(finalizeToast)}>
                         <Icon iconName="Cancel" />
                     </button>
+                    {/* #056's time-left line: shrinks linearly with the toast's life. */}
+                    <span className={classes.toastLife} aria-hidden="true" />
                 </div>
             )}
         </div></ManagerSurface>,

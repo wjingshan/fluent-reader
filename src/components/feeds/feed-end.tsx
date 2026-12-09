@@ -1,9 +1,9 @@
 import * as React from "react"
 import { useEffect, useRef } from "react"
 import { makeStyles } from "@griffel/react"
-import { Spinner } from "@fluentui/react-components"
 import intl from "react-intl-universal"
 import { FeedProps } from "./feed"
+import { MPSpinner } from "../motion/mp"
 
 const useStyles = makeStyles({
     root: {
@@ -57,7 +57,7 @@ export function FeedEnd({
     return feed.loaded && !feed.allLoaded ? (
         <div ref={element} className={classes.root}>
             {feed.loading && (
-                <Spinner size="small" aria-label={intl.get("loadMore")} />
+                <MPSpinner size={20} label={intl.get("loadMore")} />
             )}
         </div>
     ) : null

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { useEffect, useRef, useCallback } from "react"
+import { useEffect, useRef, useCallback, useState } from "react"
 import intl from "react-intl-universal"
 import { Icon } from "@fluentui/react/lib/Icon"
 import { AnimationClassNames } from "@fluentui/react/lib/Styling"
@@ -15,6 +15,7 @@ import { exitSettings } from "../scripts/models/app"
 import { makeStyles, Spinner } from "@fluentui/react-components"
 import { FlatButton } from "./utils/FlatButton"
 import { FlatButtonGroup } from "./utils/FlatButtonGroup"
+import { MPTabPanel } from "./motion/mp"
 
 const useSettingsClasses = makeStyles({
     pivot: { height: "100%" },
@@ -28,6 +29,8 @@ const useSettingsClasses = makeStyles({
 const Settings: React.FC = () => {
     const dispatch = useAppDispatch()
     const settingsClasses = useSettingsClasses()
+    // #057: the selected tab drives the panel's entrance.
+    const [tab, setTab] = useState<string>("rules")
 
     const display = useAppSelector(s => s.app.settings.display)
     const blocked = useAppSelector(
@@ -85,31 +88,51 @@ const Settings: React.FC = () => {
                             />
                         </FocusTrapZone>
                     )}
-                    <Pivot className={settingsClasses.pivot}>
+                    <Pivot
+                        className={settingsClasses.pivot}
+                        selectedKey={tab}
+                        onLinkClick={item =>
+                            setTab(item.props.itemKey || "rules")
+                        }>
                         <PivotItem
+                            itemKey="rules"
                             headerText={intl.get("settings.rules")}
                             itemIcon="FilterSettings">
-                            <RulesTab />
+                            <MPTabPanel active={tab === "rules"}>
+                                <RulesTab />
+                            </MPTabPanel>
                         </PivotItem>
                         <PivotItem
+                            itemKey="service"
                             headerText={intl.get("settings.service")}
                             itemIcon="CloudImportExport">
-                            <ServiceTabContainer />
+                            <MPTabPanel active={tab === "service"}>
+                                <ServiceTabContainer />
+                            </MPTabPanel>
                         </PivotItem>
                         <PivotItem
+                            itemKey="app"
                             headerText={intl.get("settings.app")}
                             itemIcon="Settings">
-                            <AppTabContainer />
+                            <MPTabPanel active={tab === "app"}>
+                                <AppTabContainer />
+                            </MPTabPanel>
                         </PivotItem>
                         <PivotItem
+                            itemKey="layout"
                             headerText={intl.get("settings.layout")}
                             itemIcon="ViewAll">
-                            <LayoutTab />
+                            <MPTabPanel active={tab === "layout"}>
+                                <LayoutTab />
+                            </MPTabPanel>
                         </PivotItem>
                         <PivotItem
+                            itemKey="about"
                             headerText={intl.get("settings.about")}
                             itemIcon="Info">
-                            <AboutTab />
+                            <MPTabPanel active={tab === "about"}>
+                                <AboutTab />
+                            </MPTabPanel>
                         </PivotItem>
                     </Pivot>
                 </div>

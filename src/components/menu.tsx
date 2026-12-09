@@ -33,6 +33,7 @@ import {
     Search16Regular,
 } from "@fluentui/react-icons"
 import { FlatButton } from "./utils/FlatButton"
+import { MPCount } from "./motion/mp"
 import { FlatButtonGroup } from "./utils/FlatButtonGroup"
 import { useIsWideScreen } from "./utils/hooks/useIsWideScreen"
 import { useIsBlurred } from "./utils/hooks/useIsBlurred"
@@ -750,9 +751,8 @@ const MenuTreeItem: React.FC<MenuTreeItemProps> = ({
     const { level } = useSubtreeContext_unstable()
     const count =
         unreadCount && unreadCount > 0 ? (
-            <span className={c.unreadCount}>
-                {unreadCount >= 1000 ? "999+" : String(unreadCount)}
-            </span>
+            // #071: an arriving count pops and sends out a ripple.
+            <MPCount value={unreadCount} className={c.unreadCount} />
         ) : undefined
     const countSlot = refresh ? (
         <button

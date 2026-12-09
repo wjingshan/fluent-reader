@@ -49,21 +49,31 @@ const usePageClasses = makeStyles({
         zIndex: 6,
         inset: 0,
     },
+    // Motion Prompt #049 · MIT License (c) 2026 Shohei Ohtaki
+    // https://showheyohtaki.github.io/motion-prompt/#049
+    // Scrim rgba(18,20,28) at 0.42 opacity, 0 → 1 over 0.32 s easeOutCubic.
     articleScrim: {
         position: "absolute",
         inset: 0,
         zIndex: -1,
         pointerEvents: "none",
-        backgroundColor: "#0008",
-        animationName: "fade",
-        animationDuration: "0.5s",
-        animationTimingFunction: "var(--transition-timing)",
+        backgroundColor: "rgba(18,20,28,0.42)",
+        animationName: {
+            from: { opacity: 0 },
+            to: { opacity: 1 },
+        },
+        animationDuration: "0.32s",
+        animationTimingFunction: "cubic-bezier(0.215, 0.61, 0.355, 1)",
         animationFillMode: "backwards",
+        "@media (prefers-reduced-motion: reduce)": { animationDuration: "1ms" },
     },
     feedBlurred: {
         // Keep the article's guest surface outside the filtered background.
         filter: "var(--blur)",
     },
+    // Motion Prompt #049 · MIT License (c) 2026 Shohei Ohtaki
+    // https://showheyohtaki.github.io/motion-prompt/#049
+    // Window: scale 0.9 → 1 with opacity 0 → 1, over 0.32 s easeOutCubic.
     articleWrapper: {
         position: "relative",
         margin: "32px auto 0",
@@ -75,12 +85,13 @@ const usePageClasses = makeStyles({
         borderRadius: "5px",
         overflow: "hidden",
         animationName: {
-            from: { opacity: 0, transform: "translateY(20px)" },
-            to: { opacity: 1, transform: "translateY(0)" },
+            from: { opacity: 0, transform: "scale(0.9)" },
+            to: { opacity: 1, transform: "scale(1)" },
         },
-        animationDuration: "0.5s",
-        animationTimingFunction: "var(--transition-timing)",
+        animationDuration: "0.32s",
+        animationTimingFunction: "cubic-bezier(0.215, 0.61, 0.355, 1)",
         animationFillMode: "backwards",
+        "@media (prefers-reduced-motion: reduce)": { animationDuration: "1ms" },
     },
     resizeHandle: {
         top: "32px",
