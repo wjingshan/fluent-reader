@@ -300,6 +300,8 @@
         "badge": "工作列角標",
         "badgeHint": "在工作列圖示右下角顯示未讀數，顏色隨數量分檔（≤9 藍、10–49 橙、≥50 紅），最多顯示 99。",
         "badgeDescription": "{count} 條未讀",
+        "inheritOnTop": "繼承置頂狀態",
+        "inheritOnTopHint": "開啟後，結束時視窗是置頂的，下次啟動就仍然是置頂；關掉則每次啟動都是普通視窗。",
         "enableProxy": "啟用代理",
         "badUrl": "請正確輸入URL",
         "pac": "PAC地址",

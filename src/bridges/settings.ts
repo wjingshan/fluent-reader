@@ -234,6 +234,13 @@ const settingsBridge = {
     setLayoutConfig: (config: LayoutConfig): Promise<void> => {
         return ipcRenderer.invoke("set-layout-config", config)
     },
+
+    getInheritOnTop: (): boolean => {
+        return ipcRenderer.sendSync("get-inherit-on-top")
+    },
+    setInheritOnTop: (enabled: boolean): Promise<void> => {
+        return ipcRenderer.invoke("set-inherit-on-top", enabled)
+    },
 }
 
 declare global {

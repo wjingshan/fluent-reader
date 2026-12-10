@@ -332,6 +332,9 @@ function AppTab({
     const [appBadge, setAppBadgeState] = useState(() =>
         window.settings.getAppBadge()
     )
+    const [inheritOnTop, setInheritOnTopState] = useState(() =>
+        window.settings.getInheritOnTop()
+    )
     const [fetchInterval, setSelectedFetchInterval] = useState(() =>
         String(window.settings.getFetchInterval())
     )
@@ -674,6 +677,21 @@ function AppTab({
                     />
                     <BadgePreview />
                 </div>
+            </Field>
+
+            <Field
+                className={classes.proxy}
+                orientation="horizontal"
+                label={intl.get("app.inheritOnTop")}
+                hint={intl.get("app.inheritOnTopHint")}>
+                <Switch
+                    checked={inheritOnTop}
+                    onChange={(_, data) => {
+                        const enabled = data.checked
+                        window.settings.setInheritOnTop(enabled)
+                        setInheritOnTopState(enabled)
+                    }}
+                />
             </Field>
 
             <Field

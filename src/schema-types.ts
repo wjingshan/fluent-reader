@@ -380,6 +380,9 @@ export type SchemaTypes = {
     attentionThreshold: number
     // Show unread count as a colored badge on the taskbar button.
     appBadge: boolean
+    // 上次切换后的置顶状态，以及“下次启动是否恢复它”的开关（见 main/settings.ts）。
+    alwaysOnTop: boolean
+    inheritAlwaysOnTop: boolean
 }
 
 // Presets offered in Settings for attentionThreshold. 0 = never flash.

@@ -544,6 +544,31 @@ ipcMain.handle("set-attention-threshold", (_, threshold: number) => {
     store.set(ATTENTION_THRESHOLD_STORE_KEY, value)
 })
 
+// 置顶状态默认不继承：每次启动都是普通窗口。打开「继承置顶状态」后，主进程
+// 记住每次切换后的值，建窗时照它恢复。状态存在主进程，因为窗口还没起来时
+// 渲染进程根本不存在。
+const ALWAYS_ON_TOP_STORE_KEY = "alwaysOnTop"
+const INHERIT_ALWAYS_ON_TOP_STORE_KEY = "inheritAlwaysOnTop"
+export function getInheritOnTopSettings(): boolean {
+    return store.get(INHERIT_ALWAYS_ON_TOP_STORE_KEY, false) === true
+}
+export function rememberAlwaysOnTop(state: boolean) {
+    store.set(ALWAYS_ON_TOP_STORE_KEY, state === true)
+}
+// 建窗时要不要恢复置顶：既得开着继承，上次退出时也得是置顶的。
+export function getStoredAlwaysOnTop(): boolean {
+    return (
+        getInheritOnTopSettings() &&
+        store.get(ALWAYS_ON_TOP_STORE_KEY, false) === true
+    )
+}
+ipcMain.on("get-inherit-on-top", event => {
+    event.returnValue = getInheritOnTopSettings()
+})
+ipcMain.handle("set-inherit-on-top", (_, enabled: boolean) => {
+    store.set(INHERIT_ALWAYS_ON_TOP_STORE_KEY, enabled === true)
+})
+
 // 任务栏角标：未读数换成右下角的小圆点，由渲染进程画好后传过来。
 const APP_BADGE_STORE_KEY = "appBadge"
 export function getAppBadgeSettings(): boolean {
