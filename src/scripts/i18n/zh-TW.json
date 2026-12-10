@@ -1,23 +1,23 @@
 {
     "summary": {
-        "action": "用 AI 總結這一頁",
+        "action": "用 AI 概述這一頁",
         "glyph": "概",
-        "title": "AI 摘要",
+        "title": "AI 概述",
         "loading": "正在讀這一頁…",
         "close": "關閉",
         "points": "要點",
         "details": "細節",
         "disclaimer": "AI 產生，僅供參考",
-        "retry": "重新總結",
+        "retry": "重新概述",
         "noKey": "未設定 API Key，請在「選項 → 應用偏好」中填寫 DeepSeek API Key。",
-        "failed": "總結失敗：{error}"
+        "failed": "概述失敗：{error}"
     },
     "cardSummary": {
-        "action": "歸納總結（AI）",
-        "glyph": "總",
-        "label": "AI 總結",
-        "showOriginal": "回到原文摘要",
-        "loading": "正在總結…"
+        "action": "概述（AI）",
+        "glyph": "概",
+        "label": "AI 概述",
+        "showOriginal": "回到原文",
+        "loading": "正在概述…"
     },
     "allArticles": "全部文章",
     "add": "新增",
