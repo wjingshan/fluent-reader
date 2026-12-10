@@ -81,18 +81,30 @@ const useClasses = makeStyles({
     navGroupRight: {
         float: "right",
     },
-    // The unread state of the view button. The icon font this build ships has
-    // no solid circle in it, so the dot is drawn instead of typed: 7px keeps it
-    // the same optical weight as the eye it replaces.
-    unreadDot: {
-        "display": "inline-block",
-        "width": "7px",
-        "height": "7px",
-        "borderRadius": "50%",
-        "backgroundColor": "currentColor",
-        "verticalAlign": "middle",
+    // Both states of the view button are the same eye: an arc plus a pupil that
+    // is a hollow ring for "all articles" and a filled disc for "unread". The
+    // icon font this build ships has no filled-pupil variant (nor any solid
+    // circle), so the eye is drawn inline from the font's own outline instead of
+    // typed as a glyph. 14px keeps it exactly the size the glyph rendered at.
+    viewIcon: {
+        "display": "block",
+        "position": "absolute",
+        "top": "50%",
+        "left": "50%",
+        "width": "14px",
+        "height": "14px",
+        "marginTop": "-7px",
+        "marginLeft": "-7px",
     },
 })
+
+// Outlines of the View glyph (E890) lifted from fabric-icons-a13498cf.woff: the
+// arc, and the pupil ring (outer + inner circle). The filled variant reuses the
+// arc and swaps the ring for a disc of the same outer radius (384 at 1024,896).
+const VIEW_ARC =
+    "M1024 256Q1167 256 1308 291.5Q1449 327 1574 396Q1699 465 1800.5 566.5Q1902 668 1966 800Q2006 883 2027 971.5Q2048 1060 2048 1152H1920Q1920 1034 1884 931Q1848 828 1784.5 743Q1721 658 1635 591Q1549 524 1449.5 478Q1350 432 1241 408Q1132 384 1024 384Q916 384 807 408Q698 432 598.5 478Q499 524 413 591Q327 658 263.5 743Q200 828 164 931Q128 1034 128 1152H0Q0 1060 21 971.5Q42 883 82 800Q146 668 247.5 566.5Q349 465 474 396Q599 327 740 291.5Q881 256 1024 256Z"
+const VIEW_RING =
+    "M1024 768Q1103 768 1173 798Q1243 828 1295.5 880.5Q1348 933 1378 1003Q1408 1073 1408 1152Q1408 1232 1378 1301.5Q1348 1371 1295.5 1423.5Q1243 1476 1173 1506Q1103 1536 1024 1536Q944 1536 874.5 1506Q805 1476 752.5 1423.5Q700 1371 670 1301.5Q640 1232 640 1152Q640 1073 670 1003Q700 933 752.5 880.5Q805 828 874.5 798Q944 768 1024 768ZM1024 1408Q1077 1408 1123.5 1388Q1170 1368 1205 1333Q1240 1298 1260 1251.5Q1280 1205 1280 1152Q1280 1099 1260 1052.5Q1240 1006 1205 971Q1170 936 1123.5 916Q1077 896 1024 896Q971 896 924.5 916Q878 936 843 971Q808 1006 788 1052.5Q768 1099 768 1152Q768 1205 788 1251.5Q808 1298 843 1333Q878 1368 924.5 1388Q971 1408 1024 1408Z"
 
 const Nav: React.FC = () => {
     const classes = useClasses()
@@ -383,11 +395,22 @@ const Nav: React.FC = () => {
                                     )
                                         e.stopPropagation()
                                 }}>
-                                {unreadOnly ? (
-                                    <span className={classes.unreadDot} />
-                                ) : (
-                                    <Icon iconName="View" />
-                                )}
+                                <svg
+                                    className={classes.viewIcon}
+                                    viewBox="0 0 2048 2048"
+                                    aria-hidden="true">
+                                    <path d={VIEW_ARC} fill="currentColor" />
+                                    {unreadOnly ? (
+                                        <circle
+                                            cx="1024"
+                                            cy="1152"
+                                            r="384"
+                                            fill="currentColor"
+                                        />
+                                    ) : (
+                                        <path d={VIEW_RING} fill="currentColor" />
+                                    )}
+                                </svg>
                             </FlatButton>
                             <FlatButton
                                 styleClass={classes.navBtn}
