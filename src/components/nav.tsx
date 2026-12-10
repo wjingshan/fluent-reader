@@ -1,5 +1,5 @@
 import * as React from "react"
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import intl from "react-intl-universal"
 import { Icon } from "@fluentui/react/lib/Icon"
 import { IObjectWithKey } from "@fluentui/react"
@@ -82,8 +82,8 @@ const useClasses = makeStyles({
     navGroupRight: {
         float: "right",
     },
-    // 图标和涟漪叠在同一格里（grid 单格重叠），这样环不用绝对定位也正好对
-    // 在图标中心，且环放大时不会撑开按钮的排版。
+    // 图标和动画层叠在同一格里（grid 单格重叠），这样不用绝对定位也能让
+    // 动画层正好落在字形墨迹上，且描边加粗/溢出不会撑开按钮排版。
     markAllIcon: {
         display: "inline-grid",
         gridTemplateAreas: '"cell"',
@@ -92,40 +92,23 @@ const useClasses = makeStyles({
         height: "14px",
         lineHeight: 1,
     },
-    markAllStamp: {
-        "gridArea": "cell",
-        "display": "inline-block",
-        // 行高归 1，让网格行高等于图标本身的 14px，涟漪正好对在图标中心
-        "lineHeight": 1,
-        "animationName": {
-            "0%": { transform: "scale(1) translateY(0)" },
-            "28%": { transform: "scale(0.82) translateY(1.5px)" },
-            "62%": { transform: "scale(1.08) translateY(-1px)" },
-            "100%": { transform: "scale(1) translateY(0)" },
-        },
-        "animationDuration": "0.32s",
-        "animationTimingFunction": MP_EO,
-        "@media (prefers-reduced-motion: reduce)": {
-            animationDuration: "1ms",
-        },
+    markAllGlyph: {
+        gridArea: "cell",
+        lineHeight: 1,
     },
-    markAllRipple: {
-        "gridArea": "cell",
-        "width": "10px",
-        "height": "10px",
-        "borderRadius": "50%",
-        "border": "2px solid var(--primary)",
-        "pointerEvents": "none",
-        // forwards：放完停在透明，否则环会缩回原位、留在图标上当个圈
-        "opacity": 0,
-        "animationName": {
-            from: { transform: "scale(1)", opacity: 0.5 },
-            to: { transform: "scale(2.15)", opacity: 0 },
-        },
-        "animationDuration": "0.46s",
-        "animationTimingFunction": MP_LINEAR,
-        "animationFillMode": "forwards",
-        "@media (prefers-reduced-motion: reduce)": { display: "none" },
+    // 字形墨迹框在 14px 图标盒里的实测位置：左 0、上 0.594、13.142×12.556。
+    markAllSvg: {
+        gridArea: "cell",
+        alignSelf: "start",
+        justifySelf: "start",
+        marginTop: "0.594px",
+        width: "13.142px",
+        height: "12.556px",
+        overflow: "visible",
+        pointerEvents: "none",
+    },
+    markAllGlyphOff: {
+        visibility: "hidden",
     },
     // Both states of the view button are the same eye: an arc plus a pupil that
     // is a hollow ring for "all articles" and a filled disc for "unread". The
@@ -151,6 +134,20 @@ const VIEW_ARC =
     "M1024 256Q1167 256 1308 291.5Q1449 327 1574 396Q1699 465 1800.5 566.5Q1902 668 1966 800Q2006 883 2027 971.5Q2048 1060 2048 1152H1920Q1920 1034 1884 931Q1848 828 1784.5 743Q1721 658 1635 591Q1549 524 1449.5 478Q1350 432 1241 408Q1132 384 1024 384Q916 384 807 408Q698 432 598.5 478Q499 524 413 591Q327 658 263.5 743Q200 828 164 931Q128 1034 128 1152H0Q0 1060 21 971.5Q42 883 82 800Q146 668 247.5 566.5Q349 465 474 396Q599 327 740 291.5Q881 256 1024 256Z"
 const VIEW_RING =
     "M1024 768Q1103 768 1173 798Q1243 828 1295.5 880.5Q1348 933 1378 1003Q1408 1073 1408 1152Q1408 1232 1378 1301.5Q1348 1371 1295.5 1423.5Q1243 1476 1173 1506Q1103 1536 1024 1536Q944 1536 874.5 1506Q805 1476 752.5 1423.5Q700 1371 670 1301.5Q640 1232 640 1152Q640 1073 670 1003Q700 933 752.5 880.5Q805 828 874.5 798Q944 768 1024 768ZM1024 1408Q1077 1408 1123.5 1388Q1170 1368 1205 1333Q1240 1298 1260 1251.5Q1280 1205 1280 1152Q1280 1099 1260 1052.5Q1240 1006 1205 971Q1170 936 1123.5 916Q1077 896 1024 896Q971 896 924.5 916Q878 936 843 971Q808 1006 788 1052.5Q768 1099 768 1152Q768 1205 788 1251.5Q808 1298 843 1333Q878 1368 924.5 1388Q971 1408 1024 1408Z"
+
+// The InboxCheck glyph (EF64, fabric-icons-7) redrawn as strokes: the tray is a
+// U plus a top edge with a dip, plus the two flaps rising from the top corners,
+// and the tick above them. Units are the font's own (2048 em, ink 1922x1837),
+// y already flipped for SVG; stroke weight is the glyph's 128.
+const MARK_U = "M64 1261 L64 1773 L1856 1773 L1856 1261"
+const MARK_TOP =
+    "M64 1261 L512 1261 L640 1517 L1280 1517 L1408 1261 L1856 1261"
+const MARK_FLAP_L = "M64 1261 L288 530"
+const MARK_FLAP_R = "M1856 1261 L1567 338"
+const MARK_TICK = "M512 301 L832 621 L1408 45"
+const MARK_STROKE = 128
+// easeInOutCubic, the easing #004 is drawn with.
+const MARK_EIO = "cubic-bezier(0.645, 0.045, 0.355, 1)"
 
 const Nav: React.FC = () => {
     const classes = useClasses()
@@ -218,12 +215,68 @@ const Nav: React.FC = () => {
     const search = useCallback(() => dispatch(toggleSearch()), [dispatch])
     const settings = useCallback(() => dispatch(toggleSettings()), [dispatch])
     const markAll = useCallback(() => dispatch(openMarkAllMenu()), [dispatch])
-    // 每点一次加一，只用来给动画换 key（重放），值本身没有意义。
+    // 非 0 时挂上描边动画层；动画放完自己归零，回到字体字形。
     const [markStamp, setMarkStamp] = useState(0)
+    const markSvg = useRef<SVGSVGElement | null>(null)
     const markAllDirect = useCallback(() => {
         dispatch(markAllRead())
         setMarkStamp(stamp => stamp + 1)
     }, [dispatch])
+    // The click is played on a stroke copy of the icon: Motion Prompt #004 Line
+    // draw — the strokes write themselves in, hold, then wipe away from their
+    // starting end. Both the stroke copy and this timeline exist only while the
+    // click is running; the font glyph comes back afterwards.
+    useEffect(() => {
+        if (!markStamp) return
+        const svg = markSvg.current
+        if (!svg) return
+        const group = svg.querySelector("[data-layer='stroke']")
+        if (!group) return
+        const paths = Array.from(group.querySelectorAll("path"))
+        if (paths.length < 5) return
+        const [tray, top, flapL, flapR, tick] = paths as SVGPathElement[]
+        const anims: Animation[] = []
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+        let total: number
+        if (reduced) {
+            total = 0
+        } else {
+            const draw = { easing: MARK_EIO, fill: "forwards" as const }
+            const write = (p: SVGPathElement, at: number) =>
+                anims.push(
+                    p.animate(
+                        [{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }],
+                        { duration: 260, delay: at, ...draw }
+                    )
+                )
+            const wipe = (p: SVGPathElement, at: number) =>
+                anims.push(
+                    p.animate(
+                        [{ strokeDashoffset: 0 }, { strokeDashoffset: -100 }],
+                        { duration: 260, delay: at, ...draw }
+                    )
+                )
+            // tray U, then the top edge, then the flaps, then the tick lands last.
+            write(tray, 0)
+            write(top, 100)
+            write(flapL, 180)
+            write(flapR, 180)
+            write(tick, 300)
+            // hold, then erase from the starting end in the same order.
+            wipe(tick, 720)
+            wipe(flapL, 800)
+            wipe(flapR, 800)
+            wipe(top, 860)
+            wipe(tray, 920)
+            total = 1200
+        }
+        const clear = window.setTimeout(() => setMarkStamp(0), total)
+        return () => {
+            window.clearTimeout(clear)
+            anims.forEach(a => a.cancel())
+        }
+    }, [markStamp])
     const pin = useCallback(() => {
         // The returned value is read back from the window itself.
         globalThis.utils.toggleAlwaysOnTop().then(setAlwaysOnTopState)
@@ -415,19 +468,46 @@ const Nav: React.FC = () => {
                                 }}>
                                 <span className={classes.markAllIcon}>
                                     <span
-                                        key={markStamp}
                                         className={
                                             markStamp
-                                                ? classes.markAllStamp
-                                                : undefined
+                                                ? classes.markAllGlyphOff
+                                                : classes.markAllGlyph
                                         }>
                                         <Icon iconName="InboxCheck" />
                                     </span>
                                     {markStamp > 0 && (
-                                        <span
-                                            key={`r${markStamp}`}
-                                            className={classes.markAllRipple}
-                                        />
+                                        <svg
+                                            key={markStamp}
+                                            ref={markSvg}
+                                            className={classes.markAllSvg}
+                                            viewBox="0 0 1922 1837"
+                                            aria-hidden="true">
+                                            <g data-layer="stroke">
+                                                {[
+                                                    MARK_U,
+                                                    MARK_TOP,
+                                                    MARK_FLAP_L,
+                                                    MARK_FLAP_R,
+                                                    MARK_TICK,
+                                                ].map((d, i) => (
+                                                    <path
+                                                        key={i}
+                                                        d={d}
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        strokeWidth={MARK_STROKE}
+                                                        strokeLinecap="butt"
+                                                        strokeLinejoin="miter"
+                                                        pathLength={100}
+                                                        strokeDasharray="100 100"
+                                                        // hidden until its own
+                                                        // step of the timeline
+                                                        // starts drawing it
+                                                        strokeDashoffset={100}
+                                                    />
+                                                ))}
+                                            </g>
+                                        </svg>
                                     )}
                                 </span>
                             </FlatButton>
