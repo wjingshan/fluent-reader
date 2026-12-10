@@ -12,6 +12,13 @@
         "noKey": "未設定 API Key，請在「選項 → 應用偏好」中填寫 DeepSeek API Key。",
         "failed": "總結失敗：{error}"
     },
+    "cardSummary": {
+        "action": "歸納總結（AI）",
+        "glyph": "總",
+        "label": "AI 總結",
+        "showOriginal": "回到原文摘要",
+        "loading": "正在總結…"
+    },
     "allArticles": "全部文章",
     "add": "新增",
     "create": "新建",

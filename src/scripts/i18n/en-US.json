@@ -12,6 +12,13 @@
         "noKey": "No API key yet. Add a DeepSeek API key in Options → Preferences.",
         "failed": "Could not summarize: {error}"
     },
+    "cardSummary": {
+        "action": "Summarize with AI",
+        "glyph": "AI",
+        "label": "AI SUMMARY",
+        "showOriginal": "Back to the snippet",
+        "loading": "Summarizing…"
+    },
     "allArticles": "All articles",
     "add": "Add",
     "create": "Create",

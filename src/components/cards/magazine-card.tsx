@@ -1,11 +1,15 @@
 import * as React from "react"
+import intl from "react-intl-universal"
 import { makeStyles, mergeClasses } from "@griffel/react"
 import { Card } from "./card"
 import CardInfo from "./info"
 import Highlights from "./highlights"
 import TranslateButton from "./translate-button"
+import SummaryButton from "./summary-button"
+import SummaryBody from "./summary-body"
 import { SourceTextDirection } from "../../scripts/models/source"
 import { useCardTranslation } from "../utils/hooks/useCardTranslation"
+import { useCardSummary } from "../utils/hooks/useCardSummary"
 
 const useStyles = makeStyles({
     // The cover keeps its 200:160 shape (1.25) as its height moves. The static
@@ -62,10 +66,11 @@ const useStyles = makeStyles({
     },
 })
 
-const className = (props: Card.Props) => {
+const className = (props: Card.Props, summaryOpen: boolean) => {
     let cn = ["card", "magazine-card"]
     if (props.item.hasRead) cn.push("read")
     if (props.item.hidden) cn.push("hidden")
+    if (summaryOpen) cn.push("summary-on")
     if (props.source.textDir === SourceTextDirection.RTL) cn.push("rtl")
     return cn.join(" ")
 }
@@ -78,10 +83,19 @@ const MagazineCard: React.FunctionComponent<Card.Props> = props => {
         props.item,
         props.filter
     )
+    // The summary replaces the snippet in place; the card grows downwards with
+    // it instead of staying at the row's static height.
+    const summary = useCardSummary(props.item)
+    // The block stays mounted for the exit animation, so the swap back to the
+    // snippet happens at the end of the fade instead of before it.
+    const showSummary = summary.open || summary.closing
 
     return (
         <div
-            className={mergeClasses(className(props), classes.metrics)}
+            className={mergeClasses(
+                className(props, showSummary),
+                classes.metrics
+            )}
             {...Card.bindEventsToProps(props)}
             data-iid={props.item._id}
             data-is-focusable>
@@ -95,12 +109,23 @@ const MagazineCard: React.FunctionComponent<Card.Props> = props => {
                     <h3 className="title">
                         <Highlights text={title} filter={filter} title />
                     </h3>
-                    <p className="snippet">
-                        <Highlights text={snippet} filter={filter} />
-                    </p>
+                    {showSummary ? (
+                        <SummaryBody
+                            record={summary.record}
+                            closing={summary.closing}
+                        />
+                    ) : (
+                        <p className="snippet">
+                            <Highlights text={snippet} filter={filter} />
+                        </p>
+                    )}
                 </div>
                 <CardInfo source={props.source} item={props.item} showCreator />
             </div>
+            <SummaryButton
+                summary={summary}
+                glyph={intl.get("cardSummary.glyph")}
+            />
             <TranslateButton item={props.item} />
         </div>
     )

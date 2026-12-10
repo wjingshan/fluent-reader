@@ -1,17 +1,24 @@
 import * as React from "react"
+import intl from "react-intl-universal"
 import { makeStyles, mergeClasses } from "@griffel/react"
 import { Card } from "./card"
 import CardInfo from "./info"
 import Highlights from "./highlights"
 import TranslateButton from "./translate-button"
+import SummaryButton from "./summary-button"
+import SummaryBody from "./summary-body"
 import { ViewConfigs } from "../../schema-types"
 import { SourceTextDirection } from "../../scripts/models/source"
 import { useCardTranslation } from "../utils/hooks/useCardTranslation"
+import { useCardSummary } from "../utils/hooks/useCardSummary"
 
 const useStyles = makeStyles({
-    // Reserve the top right corner for the translate button, so the source
-    // name and time in the info row never run underneath it.
-    data: { paddingRight: "26px" },
+    // Reserve the top right corner for the two card buttons, so the source name
+    // and time in the info row never run underneath them.
+    data: {
+        paddingRight: "26px",
+        "& .info": { paddingRight: "26px" },
+    },
     // The cover stays square, so only one number drives it. Type sizes keep
     // their original leading (+4px for the title, +4px for the snippet).
     metrics: {
@@ -38,10 +45,11 @@ const useStyles = makeStyles({
     },
 })
 
-const className = (props: Card.Props) => {
+const className = (props: Card.Props, summaryOpen: boolean) => {
     let cn = ["card", "list-card"]
     if (props.item.hidden) cn.push("hidden")
     if (props.selected) cn.push("selected")
+    if (summaryOpen) cn.push("summary-on")
     if (props.viewConfigs & ViewConfigs.FadeRead && props.item.hasRead)
         cn.push("read")
     if (props.source.textDir === SourceTextDirection.RTL) cn.push("rtl")
@@ -54,10 +62,17 @@ const ListCard: React.FunctionComponent<Card.Props> = props => {
         props.item,
         props.filter
     )
+    const summary = useCardSummary(props.item)
+    // The block stays mounted for the exit animation, so the swap back to the
+    // snippet happens at the end of the fade instead of before it.
+    const showSummary = summary.open || summary.closing
 
     return (
         <div
-            className={mergeClasses(className(props), classes.metrics)}
+            className={mergeClasses(
+                className(props, showSummary),
+                classes.metrics
+            )}
             {...Card.bindEventsToProps(props)}
             data-iid={props.item._id}
             data-is-focusable>
@@ -71,12 +86,23 @@ const ListCard: React.FunctionComponent<Card.Props> = props => {
                 <h3 className="title">
                     <Highlights text={title} filter={filter} title />
                 </h3>
-                {Boolean(props.viewConfigs & ViewConfigs.ShowSnippet) && (
-                    <p className="snippet">
-                        <Highlights text={snippet} filter={filter} />
-                    </p>
+                {showSummary ? (
+                    <SummaryBody
+                        record={summary.record}
+                        closing={summary.closing}
+                    />
+                ) : (
+                    Boolean(props.viewConfigs & ViewConfigs.ShowSnippet) && (
+                        <p className="snippet">
+                            <Highlights text={snippet} filter={filter} />
+                        </p>
+                    )
                 )}
             </div>
+            <SummaryButton
+                summary={summary}
+                glyph={intl.get("cardSummary.glyph")}
+            />
             <TranslateButton item={props.item} />
         </div>
     )

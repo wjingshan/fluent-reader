@@ -363,3 +363,116 @@
 .compact-card .time {
     font-size: 12px;
 }
+
+/* --------------------------------------------------------------- summary */
+/* The AI summary takes the snippet's place in the card body. Nothing here is
+   clamped: the card grows to whatever the answer needs (that is the point of
+   the feature) and the feed is told to re-measure the row afterwards. */
+.fr-sum {
+    position: relative;
+    margin: 2px 0 4px;
+    padding-left: 10px;
+    border-left: 2px solid var(--primary);
+    color: var(--neutralPrimary);
+    font-size: 13px;
+    line-height: 19px;
+    white-space: normal;
+}
+
+.fr-sum-label {
+    margin: 0 0 3px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: var(--primary);
+}
+
+.fr-sum-tldr {
+    margin: 0 0 6px;
+    font-size: 14px;
+    line-height: 21px;
+    font-weight: 600;
+}
+
+.fr-sum-points,
+.fr-sum-details {
+    margin: 0 0 6px;
+    padding: 0 0 0 15px;
+    list-style: disc outside;
+}
+
+.fr-sum-points:last-child,
+.fr-sum-details:last-child,
+.fr-sum-raw:last-child {
+    margin-bottom: 0;
+}
+
+.fr-sum-points > li,
+.fr-sum-details > li {
+    margin: 0 0 3px;
+}
+
+.fr-sum-points > li::marker {
+    color: var(--primary);
+}
+
+.fr-sum-details {
+    color: var(--neutralSecondary);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.fr-sum-wait {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--neutralSecondary);
+}
+
+.fr-sum-error {
+    color: #c42b1c;
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.fr-sum-raw {
+    margin: 0 0 6px;
+    white-space: pre-wrap;
+}
+
+/* Each layout keeps its own leading, and a read item (which dims the rest of
+   the card) still shows its summary at full contrast. */
+.magazine-card .fr-sum {
+    margin: 0;
+    font-size: 14px;
+    line-height: 21px;
+}
+
+.magazine-card.summary-on {
+    max-height: none;
+}
+
+.list-card .fr-sum {
+    margin: 4px 0 0;
+    font-size: 12px;
+    line-height: 17px;
+}
+
+.list-card .fr-sum-tldr {
+    font-size: 13px;
+    line-height: 19px;
+}
+
+.list-card .fr-sum-points,
+.list-card .fr-sum-details {
+    padding-left: 14px;
+}
+
+.list-card.summary-on .data {
+    overflow: visible;
+}
+
+.magazine-card.read .fr-sum,
+.list-card.read .fr-sum {
+    color: var(--neutralPrimary);
+}
