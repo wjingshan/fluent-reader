@@ -2,6 +2,7 @@ import * as React from "react"
 import { RSSSource, SourceOpenTarget } from "../../scripts/models/source"
 import { RSSItem } from "../../scripts/models/item"
 import { platformCtrl, openExternalForSource } from "../../scripts/utils"
+import { consumeChipPress } from "../../scripts/card-chip"
 import { FeedFilter } from "../../scripts/models/feed"
 import { ViewConfigs } from "../../schema-types"
 
@@ -37,6 +38,11 @@ export namespace Card {
     const onClick = (props: Props, e: React.MouseEvent) => {
         e.preventDefault()
         e.stopPropagation()
+        // A press that began on a corner chip belongs to that chip. The browser
+        // hands the click to the card anyway when the pointer drifted off the
+        // chip before releasing, and opening the article there is never what
+        // the user asked for.
+        if (consumeChipPress()) return
         switch (props.source.openTarget) {
             case SourceOpenTarget.External: {
                 openInBrowser(props, e)

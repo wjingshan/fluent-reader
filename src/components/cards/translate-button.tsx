@@ -1,5 +1,5 @@
 import * as React from "react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import intl from "react-intl-universal"
 import { makeStyles, mergeClasses } from "@griffel/react"
 import { RSSItem } from "../../scripts/models/item"
@@ -9,7 +9,7 @@ import {
     translationMessage,
 } from "../../scripts/translate"
 import { useTranslation } from "../utils/hooks/useTranslation"
-
+import { clearChipPress, noteChipPress } from "../../scripts/card-chip"
 const useStyles = makeStyles({
     // Pinned to the card's top right corner. The info row keeps a reserved gap
     // on its right (see list-card.tsx) so the source name and time never slide
@@ -83,6 +83,8 @@ const TranslateButton: React.FunctionComponent<{ item: RSSItem }> = props => {
     const loading = record?.status === "loading"
     const failed = record?.status === "error"
     const translated = Boolean(record?.showTranslation)
+    // The press already did the work; the click that follows must not repeat it.
+    const lastPress = useRef(0)
 
     useEffect(() => {
         if (!failed) return
@@ -117,11 +119,22 @@ const TranslateButton: React.FunctionComponent<{ item: RSSItem }> = props => {
                 loading && classes.loading,
                 failed && classes.failed
             )}
+            onPointerDown={event => {
+                if (event.button !== 0 || loading) return
+                // Same reason as the summary chip: the press belongs to the
+                // chip, and a release that drifts onto the card must not open
+                // the article instead.
+                noteChipPress()
+                lastPress.current = performance.now()
+                toggleTranslation(props.item)
+            }}
             onClick={event => {
                 // Keep the click away from the card: it would open the
                 // article, mark it read and steal the selection.
                 event.preventDefault()
                 event.stopPropagation()
+                clearChipPress()
+                if (performance.now() - lastPress.current < 400) return
                 if (!loading) toggleTranslation(props.item)
             }}
             onMouseUp={event => {

@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react"
 import intl from "react-intl-universal"
 import { makeStyles, mergeClasses } from "@griffel/react"
 import { CardSummaryState } from "../utils/hooks/useCardSummary"
+import { clearChipPress, noteChipPress } from "../../scripts/card-chip"
 import { MP_EO, MPSpinner } from "../motion/mp"
 
 // Same chip as the translate button, parked one slot to its left: 22px, a 3px
@@ -57,6 +58,20 @@ const useStyles = makeStyles({
             color: "var(--whiteConstant)",
         },
     },
+    // The painted chip is 22px, but the card it covers opens the article, so an
+    // aim that lands three pixels off has to stay the chip's. The halo grows
+    // only into the card's own padding and stops short of the translate chip,
+    // which keeps the gap between the two from stealing either of them.
+    hitArea: {
+        "&::before": {
+            "content": '""',
+            "position": "absolute",
+            "top": "-3px",
+            "bottom": "-4px",
+            "left": "-4px",
+            "right": "-2px",
+        },
+    },
     // A failed request flashes red, then the next click simply retries.
     failed: {
         "border": "1px solid #c42b1c",
@@ -79,6 +94,9 @@ const SummaryButton: React.FunctionComponent<{
     const classes = useStyles()
     const ref = useRef<HTMLButtonElement>(null)
     const mounted = useRef(false)
+    // The press already did the work, so the click that follows is noise for
+    // this gesture and must not toggle a second time.
+    const lastPress = useRef(0)
 
     // A 22px chip has no room for a transition that reads, so the press gets a
     // short scale pop instead of a colour fade. It also fires when the card
@@ -114,15 +132,32 @@ const SummaryButton: React.FunctionComponent<{
             aria-pressed={summary.open}
             className={mergeClasses(
                 classes.button,
+                classes.hitArea,
                 summary.open && classes.active,
                 summary.failed && classes.failed,
                 summary.loading && classes.busy
             )}
+            onPointerDown={event => {
+                if (event.button !== 0) return
+                // Press, not click. The card underneath opens the article, and
+                // the browser hands a click to the card whenever the pointer
+                // drifts off the chip between press and release — with a 22px
+                // target that is most shaky clicks. Acting here means the
+                // gesture has already done its job by then, and the flag keeps
+                // the stray click from opening the article.
+                noteChipPress()
+                lastPress.current = performance.now()
+                summary.toggle()
+            }}
             onClick={event => {
                 // Keep the click away from the card: it would open the article,
                 // mark it read and steal the selection.
                 event.preventDefault()
                 event.stopPropagation()
+                clearChipPress()
+                // Pointer presses were handled on the press; what reaches here
+                // is keyboard activation (Enter / Space).
+                if (performance.now() - lastPress.current < 400) return
                 summary.toggle()
             }}
             onMouseUp={event => {
