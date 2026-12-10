@@ -839,13 +839,12 @@ export function appReducer(
                 },
             }
         case OPEN_VIEW_MENU:
+            // Always open: the button's left click is the unread switch now, so
+            // this menu is only reached by right-clicking it.
             return {
                 ...state,
                 contextMenu: {
-                    type:
-                        state.contextMenu.type === ContextMenuType.View
-                            ? ContextMenuType.Hidden
-                            : ContextMenuType.View,
+                    type: ContextMenuType.View,
                     event: "#view-toggle",
                 },
             }

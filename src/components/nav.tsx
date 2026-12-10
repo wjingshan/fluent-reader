@@ -18,7 +18,8 @@ import {
     openViewMenu,
     openMarkAllMenu,
 } from "../scripts/models/app"
-import { toggleSearch } from "../scripts/models/page"
+import { toggleSearch, switchFilter } from "../scripts/models/page"
+import { FilterType } from "../scripts/models/feed"
 import { WindowStateListenerType } from "../schema-types"
 import { FlatButton } from "./utils/FlatButton"
 import { FlatButtonGroup } from "./utils/FlatButtonGroup"
@@ -79,6 +80,17 @@ const useClasses = makeStyles({
     },
     navGroupRight: {
         float: "right",
+    },
+    // The unread state of the view button. The icon font this build ships has
+    // no solid circle in it, so the dot is drawn instead of typed: 7px keeps it
+    // the same optical weight as the eye it replaces.
+    unreadDot: {
+        "display": "inline-block",
+        "width": "7px",
+        "height": "7px",
+        "borderRadius": "50%",
+        "backgroundColor": "currentColor",
+        "verticalAlign": "middle",
     },
 })
 
@@ -154,10 +166,21 @@ const Nav: React.FC = () => {
         globalThis.utils.toggleAlwaysOnTop().then(setAlwaysOnTopState)
     }, [])
     const views = useCallback(() => {
-        if (state.contextMenu.event !== "#view-toggle") {
-            dispatch(openViewMenu())
-        }
-    }, [state.contextMenu.event, dispatch])
+        dispatch(openViewMenu())
+    }, [dispatch])
+    // The view button doubles as the unread switch: its left click flips the
+    // article filter between "all articles" and "unread only", and the icon
+    // says which of the two is on (eye = everything, dot = unread).
+    const filter = useAppSelector(s => s.page.filter)
+    const unreadOnly =
+        (filter.type & ~FilterType.Toggles) === FilterType.UnreadOnly
+    const toggleUnread = useCallback(() => {
+        dispatch(
+            switchFilter(unreadOnly ? FilterType.Default : FilterType.UnreadOnly)
+        )
+    }, [unreadOnly, dispatch])
+    const allTitle = intl.get("allArticles")
+    const unreadOnlyTitle = intl.get("context.unreadOnly")
 
     const navShortcutsHandler = useCallback(
         (e: KeyboardEvent | IObjectWithKey) => {
@@ -343,8 +366,16 @@ const Nav: React.FC = () => {
                             <FlatButton
                                 styleClass={classes.navBtn}
                                 id="view-toggle"
-                                title={intl.get("nav.view")}
-                                onClick={views}
+                                title={unreadOnly ? unreadOnlyTitle : allTitle}
+                                onClick={toggleUnread}
+                                onContextMenu={e => {
+                                    // Left click flips the article filter; the
+                                    // full view/filter menu lives on right
+                                    // click, the same split the mark-all
+                                    // button uses.
+                                    e.preventDefault()
+                                    dispatch(openViewMenu())
+                                }}
                                 onMouseDown={e => {
                                     if (
                                         state.contextMenu.event ===
@@ -352,7 +383,11 @@ const Nav: React.FC = () => {
                                     )
                                         e.stopPropagation()
                                 }}>
-                                <Icon iconName="View" />
+                                {unreadOnly ? (
+                                    <span className={classes.unreadDot} />
+                                ) : (
+                                    <Icon iconName="View" />
+                                )}
                             </FlatButton>
                             <FlatButton
                                 styleClass={classes.navBtn}
