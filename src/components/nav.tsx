@@ -26,6 +26,7 @@ import { FlatButtonGroup } from "./utils/FlatButtonGroup"
 import { FlatButtonSeparator } from "./utils/FlatButtonSeparator"
 import { useIsWideScreen } from "./utils/hooks/useIsWideScreen"
 import { useArticleOverlayOpen } from "./utils/hooks/useArticleOverlayOpen"
+import { MP_EO, MP_LINEAR } from "./motion/mp"
 import {
     AppWindowFocusChangeEvent,
     useIsBlurred,
@@ -80,6 +81,51 @@ const useClasses = makeStyles({
     },
     navGroupRight: {
         float: "right",
+    },
+    // 图标和涟漪叠在同一格里（grid 单格重叠），这样环不用绝对定位也正好对
+    // 在图标中心，且环放大时不会撑开按钮的排版。
+    markAllIcon: {
+        display: "inline-grid",
+        gridTemplateAreas: '"cell"',
+        placeItems: "center",
+        width: "14px",
+        height: "14px",
+        lineHeight: 1,
+    },
+    markAllStamp: {
+        "gridArea": "cell",
+        "display": "inline-block",
+        // 行高归 1，让网格行高等于图标本身的 14px，涟漪正好对在图标中心
+        "lineHeight": 1,
+        "animationName": {
+            "0%": { transform: "scale(1) translateY(0)" },
+            "28%": { transform: "scale(0.82) translateY(1.5px)" },
+            "62%": { transform: "scale(1.08) translateY(-1px)" },
+            "100%": { transform: "scale(1) translateY(0)" },
+        },
+        "animationDuration": "0.32s",
+        "animationTimingFunction": MP_EO,
+        "@media (prefers-reduced-motion: reduce)": {
+            animationDuration: "1ms",
+        },
+    },
+    markAllRipple: {
+        "gridArea": "cell",
+        "width": "10px",
+        "height": "10px",
+        "borderRadius": "50%",
+        "border": "2px solid var(--primary)",
+        "pointerEvents": "none",
+        // forwards：放完停在透明，否则环会缩回原位、留在图标上当个圈
+        "opacity": 0,
+        "animationName": {
+            from: { transform: "scale(1)", opacity: 0.5 },
+            to: { transform: "scale(2.15)", opacity: 0 },
+        },
+        "animationDuration": "0.46s",
+        "animationTimingFunction": MP_LINEAR,
+        "animationFillMode": "forwards",
+        "@media (prefers-reduced-motion: reduce)": { display: "none" },
     },
     // Both states of the view button are the same eye: an arc plus a pupil that
     // is a hollow ring for "all articles" and a filled disc for "unread". The
@@ -172,7 +218,12 @@ const Nav: React.FC = () => {
     const search = useCallback(() => dispatch(toggleSearch()), [dispatch])
     const settings = useCallback(() => dispatch(toggleSettings()), [dispatch])
     const markAll = useCallback(() => dispatch(openMarkAllMenu()), [dispatch])
-    const markAllDirect = useCallback(() => dispatch(markAllRead()), [dispatch])
+    // 每点一次加一，只用来给动画换 key（重放），值本身没有意义。
+    const [markStamp, setMarkStamp] = useState(0)
+    const markAllDirect = useCallback(() => {
+        dispatch(markAllRead())
+        setMarkStamp(stamp => stamp + 1)
+    }, [dispatch])
     const pin = useCallback(() => {
         // The returned value is read back from the window itself.
         globalThis.utils.toggleAlwaysOnTop().then(setAlwaysOnTopState)
@@ -362,7 +413,23 @@ const Nav: React.FC = () => {
                                     )
                                         e.stopPropagation()
                                 }}>
-                                <Icon iconName="InboxCheck" />
+                                <span className={classes.markAllIcon}>
+                                    <span
+                                        key={markStamp}
+                                        className={
+                                            markStamp
+                                                ? classes.markAllStamp
+                                                : undefined
+                                        }>
+                                        <Icon iconName="InboxCheck" />
+                                    </span>
+                                    {markStamp > 0 && (
+                                        <span
+                                            key={`r${markStamp}`}
+                                            className={classes.markAllRipple}
+                                        />
+                                    )}
+                                </span>
                             </FlatButton>
                             <FlatButton
                                 styleClass={classes.navBtn}
