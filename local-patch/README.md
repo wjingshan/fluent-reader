@@ -10,7 +10,19 @@ Fluent Reader 本体之外的一层运行时补丁，通过改写**已安装的 
 | Referer 注入 | 给 `media` / `image` 请求补上来源站点的 Referer，绕开图床防盗链 |
 | 视频版 GIF 悬停播放 | 卡片里识别 `<video>`/GIF，悬停时叠一层 `<video>` 播放 |
 | Eagle 导入按钮 | 瀑布流/卡片角落的按钮，把原图 + 文章链接推到本地 Eagle |
+| Eagle 按订阅源分文件夹 | 右键订阅源 →「Eagle 收藏夹…」，填文件夹名即可；没有就新建，未设置则落 Eagle 的未整理 |
 | 环回 CORS 修复 | renderer 经本地环回向 Eagle API 发请求时的预检与 CORS 头 |
+
+## Eagle 按订阅源分文件夹
+
+- 入口：侧栏右键某个订阅源 →「Eagle 收藏夹…」→ 填文件夹名 →「保存」。
+- 名字按整棵树匹配，不区分大小写；多级文件夹的子文件夹也能命中，靠名字而不是路径，所以不用记住它在哪一层。
+- 同名文件夹不止一个时，对话框列出候选（带路径），点一个再保存。
+- 名字在 Eagle 里没有时，保存时在**顶层新建**这个文件夹，并直接指向它。
+- 映射存在 `%APPDATA%\fluent-reader\eagle-folders.json`（`{ "sources": { "<sid>": { "id", "name", "path" } } }`），不进 app 自己的存储。
+- 存的是文件夹 **id**：以后在 Eagle 里把这个文件夹改名或挪到别处，导入照样落进去。
+- 导入时主进程把 `sid` 换成 Eagle 的 `folderId` 再调 `addFromURL`；没设置就不带 `folderId`，即 Eagle 的「未整理」。
+- 若设置的文件夹已经在 Eagle 里删掉，导入仍会成功但落到未整理，并弹一条提示。
 
 ## 前置
 
@@ -48,8 +60,8 @@ npm install              # 只装 @electron/asar
 | `apply-patch.ps1` | 注入器（提权、备份、幂等） |
 | `inject.mjs` | asar 读取 / 注入 / 打包，所有路径由命令行参数传入 |
 | `restore.ps1` | 用 `app.asar.orig` 还原 |
-| `patch/patch-main.js` | 主进程补丁：Referer、Eagle 环回服务 |
-| `patch/patch-renderer.js` | 渲染进程补丁：卡片装饰、悬停播放、Eagle 按钮 |
+| `patch/patch-main.js` | 主进程补丁：Referer、Eagle 环回服务、订阅源文件夹映射 |
+| `patch/patch-renderer.js` | 渲染进程补丁：卡片装饰、悬停播放、Eagle 按钮、Eagle 收藏夹选择器 |
 | `patch/patch.css` | 补丁注入的样式 |
 
 ## 注意

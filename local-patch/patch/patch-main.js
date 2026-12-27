@@ -147,7 +147,7 @@ function refererFor(url) {
     }
 }
 
-function eagleImport(payload) {
+function eagleImport(payload, folderId) {
     return new Promise(resolve => {
         const body = JSON.stringify({
             url: payload.url,
@@ -155,6 +155,9 @@ function eagleImport(payload) {
             website: payload.website || "",
             tags: ["Fluent Reader"],
             headers: { referer: refererFor(payload.url) },
+            // No folderId means Eagle's own "unfiled" bucket, which is what an
+            // unmapped source should fall back to.
+            ...(folderId ? { folderId } : {}),
         })
         const req = http.request(
             `${EAGLE_API}/api/item/addFromURL`,
@@ -218,6 +221,328 @@ function eagleItemCount() {
     })
 }
 
+// --------------------------------------------- Eagle folders + per-source map
+//
+// Every import used to land in Eagle's "unfiled" bucket. A source can now be
+// pointed at its own folder: the mapping lives in a small JSON file next to the
+// app's config, so the app's own storage never sees it and a config reset is not
+// needed to fix it. Eagle is asked for the folder tree on demand, and the tree
+// is cached briefly so a burst of imports does not hammer it.
+
+const EAGLE_FOLDER_MAP_FILE = "eagle-folders.json"
+const EAGLE_FOLDER_CACHE_MS = 60000
+let eagleFolderCache = { at: 0, list: null }
+
+function folderMapPath() {
+    return path.join(app.getPath("userData"), EAGLE_FOLDER_MAP_FILE)
+}
+
+// { "<sid>": { id, name } }
+function readFolderMap() {
+    try {
+        const parsed = JSON.parse(fs.readFileSync(folderMapPath(), "utf8"))
+        const sources = parsed && parsed.sources
+        if (sources && typeof sources === "object") {
+            const clean = {}
+            for (const [sid, entry] of Object.entries(sources)) {
+                if (!entry || typeof entry.id !== "string" || !entry.id) continue
+                clean[sid] = {
+                    id: entry.id,
+                    name: typeof entry.name === "string" ? entry.name : "",
+                    path: typeof entry.path === "string" ? entry.path : "",
+                }
+            }
+            return clean
+        }
+    } catch (e) {
+        /* first run, or a hand-edited file */
+    }
+    return {}
+}
+
+function writeFolderMap(sources) {
+    const file = folderMapPath()
+    const tmp = file + ".tmp"
+    try {
+        fs.writeFileSync(tmp, JSON.stringify({ version: 1, sources }, null, 2))
+        fs.renameSync(tmp, file)
+        return true
+    } catch (e) {
+        trace("eagle folder map write failed:", e && e.message)
+        try {
+            fs.rmSync(tmp, { force: true })
+        } catch (e2) {
+            /* nothing left to clean */
+        }
+        return false
+    }
+}
+
+// Eagle answers /api/folder/list with the whole tree, children nested. Only the
+// three fields the picker needs are kept: id, name and the subtree.
+function slimFolders(nodes) {
+    if (!Array.isArray(nodes)) return []
+    return nodes.map(node => ({
+        id: node.id,
+        name: node.name,
+        pinyin: node.pinyin || "",
+        children: slimFolders(node.children),
+    }))
+}
+
+function eagleFolderList() {
+    return new Promise(resolve => {
+        const req = http.request(
+            `${EAGLE_API}/api/folder/list`,
+            { method: "GET" },
+            res => {
+                let out = ""
+                res.on("data", c => (out += c))
+                res.on("end", () => {
+                    try {
+                        const parsed = JSON.parse(out)
+                        if (parsed && parsed.status === "success") {
+                            resolve({ ok: true, folders: slimFolders(parsed.data) })
+                        } else {
+                            resolve({ ok: false, error: "Eagle 返回异常" })
+                        }
+                    } catch (e) {
+                        resolve({ ok: false, error: "Eagle 返回的不是 JSON" })
+                    }
+                })
+            }
+        )
+        req.on("error", err => {
+            trace("eagle folder list error:", err.message)
+            resolve({ ok: false, error: err.message })
+        })
+        req.end()
+    })
+}
+
+async function eagleFoldersCached() {
+    const now = Date.now()
+    if (eagleFolderCache.list && now - eagleFolderCache.at < EAGLE_FOLDER_CACHE_MS) {
+        return eagleFolderCache.list
+    }
+    const result = await eagleFolderList()
+    if (result.ok) {
+        eagleFolderCache = { at: now, list: result.folders }
+        return result.folders
+    }
+    return eagleFolderCache.list
+}
+
+function flattenFolders(nodes, out) {
+    for (const node of nodes || []) {
+        out.push(node)
+        flattenFolders(node.children, out)
+    }
+    return out
+}
+
+// A source is pointed at a folder *by name*. Walking a 7k-folder library to find
+// one is busywork, so the name is resolved against the whole tree instead, and
+// what gets stored is the folder id: moving or renaming the folder inside Eagle
+// keeps the id, so later imports still land in it.
+function folderRowsTree(list) {
+    const rows = []
+    const walk = (nodes, parent, depth) => {
+        for (const node of nodes || []) {
+            const here = parent ? parent + " / " + node.name : node.name
+            rows.push({
+                id: node.id,
+                name: node.name || "",
+                path: here,
+                depth,
+                pinyin: node.pinyin || "",
+            })
+            walk(node.children, here, depth + 1)
+        }
+    }
+    walk(list, "", 0)
+    return rows
+}
+
+// Eagle folder names may themselves contain "/" — the library here does — so a
+// pasted path is only unwrapped when it uses Eagle's own " / " separator.
+function eagleLeafName(raw) {
+    const text = String(raw || "")
+        .replace(/\s+/g, " ")
+        .trim()
+    if (!text) return ""
+    const parts = text.split(" / ")
+    return (parts.length > 1 ? parts[parts.length - 1] : text).trim()
+}
+
+function matchByFolderName(rows, rawName) {
+    const leaf = eagleLeafName(rawName)
+    if (!leaf) return { leaf: "", exact: null, matches: [], similar: [] }
+    const needle = leaf.toLowerCase()
+    const matches = rows
+        .filter(row => row.name.trim().toLowerCase() === needle)
+        .sort((a, b) => a.depth - b.depth || a.path.length - b.path.length)
+    const similar = matches.length
+        ? []
+        : rows
+              .filter(row => {
+                  const name = row.name.trim().toLowerCase()
+                  const pinyin = (row.pinyin || "").toLowerCase()
+                  return name.includes(needle) || (pinyin && pinyin.includes(needle))
+              })
+              .sort((a, b) => a.depth - b.depth || a.name.length - b.name.length)
+              .slice(0, 8)
+    return {
+        leaf,
+        exact: matches.length === 1 ? matches[0] : null,
+        matches: matches.slice(0, 8),
+        similar,
+    }
+}
+
+// An unknown name means a new folder, and a new one is only ever created at the
+// top level: a wrong guess about where it belongs would be harder to notice than
+// a folder sitting on its own.
+function eagleCreateFolder(name) {
+    return new Promise(resolve => {
+        const body = JSON.stringify({ folderName: name })
+        const req = http.request(
+            `${EAGLE_API}/api/folder/create`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Content-Length": Buffer.byteLength(body),
+                },
+            },
+            res => {
+                let out = ""
+                res.on("data", c => (out += c))
+                res.on("end", () => {
+                    trace("eagle folder create ->", res.statusCode, out.slice(0, 200))
+                    let parsed = null
+                    try {
+                        parsed = JSON.parse(out)
+                    } catch (e) {
+                        /* keep null */
+                    }
+                    const data = parsed && parsed.data
+                    if (parsed && parsed.status === "success" && data && data.id) {
+                        eagleFolderCache = { at: 0, list: null }
+                        resolve({
+                            ok: true,
+                            folder: {
+                                id: data.id,
+                                name: data.name || name,
+                                path: data.name || name,
+                            },
+                        })
+                    } else {
+                        resolve({ ok: false, error: "Eagle 没能新建文件夹" })
+                    }
+                })
+            }
+        )
+        req.on("error", err => {
+            trace("eagle folder create error:", err.message)
+            resolve({ ok: false, error: err.message })
+        })
+        req.end(body)
+    })
+}
+
+// Store the folder for one source. No name and no id means "back to unfiled".
+async function setSourceFolder(sid, payload) {
+    const wanted = String(payload.name || "").trim()
+    const chosenId = typeof payload.folderId === "string" ? payload.folderId : ""
+    const sources = readFolderMap()
+    if (!wanted && !chosenId) {
+        delete sources[sid]
+        if (!writeFolderMap(sources)) return { ok: false, error: "写入映射失败" }
+        trace("eagle folder map:", sid, "(cleared)")
+        return { ok: true, cleared: true, map: sources }
+    }
+    const list = await eagleFoldersCached()
+    if (!list) return { ok: false, error: "读不到 Eagle 的文件夹，确认 Eagle 正在运行" }
+    const rows = folderRowsTree(list)
+    const match = matchByFolderName(rows, wanted)
+    let hit = chosenId ? rows.find(row => row.id === chosenId) || null : match.exact
+    let created = false
+    if (!hit && !chosenId && match.matches.length > 1) {
+        return {
+            ok: false,
+            error: "有 " + match.matches.length + " 个同名文件夹，选一个",
+            matches: match.matches,
+        }
+    }
+    if (!hit) {
+        const name = match.leaf || wanted
+        if (!name) return { ok: false, error: "先填文件夹名" }
+        if (/[\\/:*?"<>|]/.test(name)) return { ok: false, error: "这个名字里有 Eagle 不允许的字符" }
+        const made = await eagleCreateFolder(name)
+        if (!made.ok) return made
+        hit = { id: made.folder.id, name: made.folder.name, path: made.folder.path }
+        created = true
+    }
+    sources[String(sid)] = {
+        id: hit.id,
+        name: hit.name || "",
+        path: hit.path || hit.name || "",
+    }
+    if (!writeFolderMap(sources)) return { ok: false, error: "写入映射失败" }
+    trace("eagle folder map:", sid, hit.name, created ? "(created)" : "")
+    return {
+        ok: true,
+        created,
+        folder: { id: hit.id, name: hit.name || "", path: hit.path || hit.name || "" },
+        map: sources,
+    }
+}
+
+function queryParam(url, key) {
+    try {
+        return new URL(url, "http://127.0.0.1").searchParams.get(key) || ""
+    } catch (e) {
+        return ""
+    }
+}
+
+// Where should this import go? An unmapped source keeps Eagle's default
+// behaviour. A mapped source whose folder has since been deleted or renamed in
+// Eagle must not fail the import, so it also falls back — but says so.
+async function resolveImportFolder(sid) {
+    if (sid === undefined || sid === null || sid === "") {
+        return { folderId: null, folder: "", missing: false }
+    }
+    const entry = readFolderMap()[String(sid)]
+    if (!entry || !entry.id) return { folderId: null, folder: "", missing: false }
+    const list = await eagleFoldersCached()
+    if (!list) return { folderId: entry.id, folder: entry.name, missing: false }
+    const hit = flattenFolders(list, []).find(node => node.id === entry.id)
+    if (!hit) {
+        trace("eagle folder gone for source", sid, entry.id, entry.name)
+        return { folderId: null, folder: entry.name, missing: true }
+    }
+    return { folderId: hit.id, folder: hit.name, missing: false }
+}
+
+// Collect a JSON body, capped so a runaway client cannot fill memory.
+function readBody(req, done) {
+    let raw = ""
+    let over = false
+    req.on("data", chunk => {
+        if (over) return
+        raw += chunk
+        if (raw.length > 1e6) {
+            over = true
+            req.destroy()
+        }
+    })
+    req.on("end", () => {
+        if (!over) done(raw)
+    })
+}
+
 function startEagleBridge() {
     if (eagleBridge) return
     const token = crypto.randomBytes(16).toString("hex")
@@ -228,7 +553,7 @@ function startEagleBridge() {
     // preflight fetch() rejects with "Failed to fetch" before ever POSTing.
     const CORS = {
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, X-Fr-Token",
         "Access-Control-Max-Age": "600",
     }
@@ -245,35 +570,86 @@ function startEagleBridge() {
             })
             res.end(JSON.stringify(payload))
         }
-        if (req.method !== "POST" || req.url !== "/eagle/import") {
-            res.writeHead(404, CORS)
-            res.end("{}")
-            return
-        }
+        const route = String(req.url || "").split("?")[0]
         if (req.headers["x-fr-token"] !== token) {
             trace("eagle bridge: bad token")
             res.writeHead(403, CORS)
             res.end("{}")
             return
         }
-        let raw = ""
-        req.on("data", chunk => {
-            raw += chunk
-            if (raw.length > 1e6) req.destroy()
-        })
-        req.on("end", () => {
-            let payload = {}
-            try {
-                payload = JSON.parse(raw || "{}")
-            } catch (e) {
-                /* keep empty */
-            }
-            if (!payload.url || !/^https?:\/\//i.test(payload.url)) {
-                reply({ ok: false, error: "bad url" })
-                return
-            }
-            eagleImport(payload).then(reply)
-        })
+        // ---- resolve a typed folder name against the library, for the hint list
+        if (req.method === "GET" && route === "/eagle/folders/resolve") {
+            const q = queryParam(req.url, "q")
+            eagleFoldersCached().then(list => {
+                if (!list) {
+                    reply({ ok: false, error: "读不到 Eagle 的文件夹" })
+                    return
+                }
+                const result = matchByFolderName(folderRowsTree(list), q)
+                reply({
+                    ok: true,
+                    name: result.leaf,
+                    exact: result.exact,
+                    matches: result.matches,
+                    similar: result.similar,
+                })
+            })
+            return
+        }
+        // ---- the saved per-source mapping
+        if (req.method === "GET" && route === "/eagle/folders/map") {
+            reply({ ok: true, map: readFolderMap() })
+            return
+        }
+        // ---- point one source at a folder: resolve the name, create it if new
+        if (req.method === "POST" && route === "/eagle/folders/set") {
+            readBody(req, raw => {
+                let payload = {}
+                try {
+                    payload = JSON.parse(raw || "{}")
+                } catch (e) {
+                    /* keep empty */
+                }
+                const sid = payload.sid === undefined ? "" : String(payload.sid)
+                if (!/^\d+$/.test(sid)) {
+                    reply({ ok: false, error: "bad sid" })
+                    return
+                }
+                setSourceFolder(sid, payload)
+                    .then(result => reply(result))
+                    .catch(err => reply({ ok: false, error: String(err && err.message) }))
+            })
+            return
+        }
+        // ---- the import itself
+        if (req.method === "POST" && route === "/eagle/import") {
+            readBody(req, raw => {
+                let payload = {}
+                try {
+                    payload = JSON.parse(raw || "{}")
+                } catch (e) {
+                    /* keep empty */
+                }
+                if (!payload.url || !/^https?:\/\//i.test(payload.url)) {
+                    reply({ ok: false, error: "bad url" })
+                    return
+                }
+                resolveImportFolder(payload.sid)
+                    .then(target =>
+                        eagleImport(payload, target.folderId).then(result =>
+                            reply({
+                                ...result,
+                                folder: target.folder,
+                                folderMissing: target.missing,
+                            })
+                        )
+                    )
+                    .catch(err => reply({ ok: false, error: String(err && err.message) }))
+            })
+            return
+        }
+        res.writeHead(404, CORS)
+        res.end("{}")
     })
     server.on("error", err => trace("eagle bridge error:", err.message))
     server.listen(0, "127.0.0.1", () => {

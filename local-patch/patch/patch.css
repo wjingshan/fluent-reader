@@ -268,3 +268,269 @@ html[data-fr-icon="orange"] .fr-media > .fr-progress > i {
         transform: none;
     }
 }
+
+/* ------------------------------------------- Eagle folder picker (per source) */
+/* The picker is the only full dialog the patch owns, so it carries its own
+   palette instead of borrowing a hashed class from the app. Theme comes from the
+   body background sampled at open time (data-fr-theme), not from a setting. */
+
+.fr-modal-host {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #00000059;
+    animation: fr-modal-fade 0.12s ease-out;
+    -webkit-user-select: none;
+    user-select: none;
+    --fr-modal-bg: #ffffff;
+    --fr-modal-fg: #1f1f1f;
+    --fr-modal-muted: #767676;
+    --fr-modal-border: #e1e1e1;
+    --fr-modal-hover: #f2f2f2;
+    --fr-modal-field: #f7f7f7;
+    --fr-modal-shadow: 0 16px 48px #0000003d, 0 2px 6px #0000001a;
+}
+
+.fr-modal-host[data-fr-theme="dark"] {
+    background: #000000a6;
+    --fr-modal-bg: #2b2b2b;
+    --fr-modal-fg: #f2f2f2;
+    --fr-modal-muted: #a0a0a0;
+    --fr-modal-border: #3d3d3d;
+    --fr-modal-hover: #3a3a3a;
+    --fr-modal-field: #232323;
+    --fr-modal-shadow: 0 16px 48px #000000a6, 0 2px 6px #00000066;
+}
+
+@keyframes fr-modal-fade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.fr-modal {
+    display: flex;
+    flex-direction: column;
+    width: 460px;
+    max-width: calc(100vw - 48px);
+    max-height: min(640px, 84vh);
+    border-radius: 8px;
+    background: var(--fr-modal-bg);
+    color: var(--fr-modal-fg);
+    box-shadow: var(--fr-modal-shadow);
+    font-family: inherit;
+    overflow: hidden;
+    animation: fr-modal-rise 0.14s cubic-bezier(0.2, 0, 0.2, 1);
+}
+
+@keyframes fr-modal-rise {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.fr-modal-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 14px 12px 10px 18px;
+    border-bottom: 1px solid var(--fr-modal-border);
+}
+
+.fr-modal-head-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.fr-modal-title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+}
+
+.fr-modal-sub {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--fr-modal-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fr-icon-btn {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--fr-modal-muted);
+    font-size: 14px;
+    line-height: 28px;
+    cursor: pointer;
+}
+
+.fr-icon-btn:hover {
+    background: var(--fr-modal-hover);
+    color: var(--fr-modal-fg);
+}
+
+.fr-modal-narrow {
+    width: 420px;
+}
+
+.fr-modal-body {
+    padding: 14px 18px 16px;
+}
+
+.fr-field-label {
+    margin-bottom: 6px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--fr-modal-muted);
+}
+
+.fr-modal-input {
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--fr-modal-border);
+    border-radius: 4px;
+    background: var(--fr-modal-field);
+    color: var(--fr-modal-fg);
+    font-family: inherit;
+    font-size: 13px;
+    outline: none;
+}
+
+.fr-modal-input:focus {
+    border-color: var(--fr-accent, #8fb8e2);
+}
+
+.fr-modal-hint {
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--fr-modal-muted);
+}
+
+.fr-hint-ok {
+    color: var(--fr-modal-fg);
+}
+
+.fr-hint-warn {
+    color: #d08a3a;
+}
+
+.fr-hint-note {
+    color: var(--fr-modal-muted);
+}
+
+/* Long library paths wrap inside the dialog instead of running off the edge. */
+.fr-hint-path {
+    overflow-wrap: anywhere;
+    font-size: 11px;
+    opacity: 0.8;
+}
+
+.fr-hint-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.fr-hint-row:hover {
+    background: var(--fr-modal-hover);
+}
+
+.fr-hint-name {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fr-modal-fg);
+}
+
+.fr-hint-row .fr-hint-path {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fr-modal-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px 12px 18px;
+    border-top: 1px solid var(--fr-modal-border);
+}
+
+.fr-modal-current {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--fr-modal-muted);
+}
+
+.fr-modal-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.fr-btn {
+    flex: 0 0 auto;
+    height: 30px;
+    padding: 0 14px;
+    border: 1px solid var(--fr-modal-border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--fr-modal-fg);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 28px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.fr-btn:hover:not(:disabled) {
+    background: var(--fr-modal-hover);
+}
+
+.fr-btn:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+.fr-modal-save {
+    border-color: transparent;
+    background: var(--fr-accent, #8fb8e2);
+    color: #fff;
+    font-weight: 600;
+}
+
+.fr-modal-save:hover:not(:disabled) {
+    background: var(--fr-accent, #8fb8e2);
+    filter: brightness(1.06);
+}
