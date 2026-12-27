@@ -192,10 +192,12 @@ const useStyles = makeStyles({
         "zIndex": 20,
         ":hover": { backgroundColor: "#000000cc" },
     },
-    // Collapse control on the first tile of an expanded article.
+    // Collapse control on the first tile of an expanded article. Sits in the
+    // same bottom-right corner as the "N/M ⤢" expand pill it replaces, so the
+    // two states of one card do not flip the control from one side to the other.
     collapse: {
         "position": "absolute",
-        "left": "6px",
+        "right": "6px",
         "bottom": "6px",
         "padding": "1px 7px",
         "border": "none",
