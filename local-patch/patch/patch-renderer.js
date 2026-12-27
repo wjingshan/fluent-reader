@@ -719,7 +719,7 @@
             menuWatchTimer = null
             const host = document.querySelector(MENU_HOST)
             if (host) {
-                injectMenuEntry(host)
+                hookSettingsEntry(host)
                 return
             }
             if (Date.now() - started > 900) return
@@ -752,91 +752,49 @@
         })
     }
 
-    function injectMenuEntry(host) {
+    // The Eagle folder is a property of the source, so the field lives inside
+    // 「订阅源设置」 instead of behind an entry of its own.
+    //
+    // Naming a folder is enough. What is typed is matched against the whole
+    // library: an exact name wins (a subfolder at any depth counts), several
+    // same names are offered as candidates, and an unknown name is created at
+    // the top level when the dialog closes. What gets stored is the folder id,
+    // so moving the folder inside Eagle keeps working.
+    let pendingSettingsSid = null
+
+    function hookSettingsEntry(host) {
         const source = pendingSource
         if (!source) return
-        if (host.querySelector("[data-fr-eagle-entry]")) return
+        if (host.querySelector("[data-fr-settings-hook]")) return
         const items = [...host.querySelectorAll(".ms-ContextualMenu-link")]
-        // only the subscription menu carries this entry; any other menu that
-        // happens to be open is left alone
         const anchor = items.find(item => /订阅源设置/.test(labelOf(item)))
         if (!anchor) return
-        const row = anchor.closest("li")
-        if (!row) return
-
-        const clone = row.cloneNode(true)
-        clone.setAttribute("data-fr-eagle-entry", "1")
-        const text = clone.querySelector(".ms-ContextualMenu-itemText")
-        if (text) text.textContent = "Eagle 收藏夹…"
-        const icon = clone.querySelector(
-            'i[data-icon-name], [class*="ContextualMenu-icon"]'
-        )
-        if (icon) {
-            icon.removeAttribute("data-icon-name")
-            icon.innerHTML = EAGLE_ICON_SVG
-            const svg = icon.querySelector("svg")
-            if (svg) {
-                svg.setAttribute("width", "16")
-                svg.setAttribute("height", "16")
-                svg.style.display = "block"
-                svg.style.fill = "currentColor"
-                svg.style.margin = "0 auto"
-            }
-        }
-        for (const attr of ["aria-posinset", "tabindex"]) clone.removeAttribute(attr)
-
-        const button = clone.querySelector("button") || clone
+        anchor.setAttribute("data-fr-settings-hook", "1")
+        const button = anchor.querySelector("button") || anchor
         button.addEventListener(
             "click",
-            event => {
-                event.preventDefault()
-                event.stopPropagation()
-                // the app closes its own menu on Escape; this is the only way to
-                // dismiss it without pretending to click another entry
-                document.dispatchEvent(
-                    new KeyboardEvent("keydown", {
-                        key: "Escape",
-                        keyCode: 27,
-                        which: 27,
-                        bubbles: true,
-                    })
-                )
-                openEagleFolderPicker(source)
+            () => {
+                pendingSettingsSid = String(source.sid)
+                watchSettingsDialog(String(source.sid))
             },
             true
         )
-
-        row.parentElement.insertBefore(clone, row.nextSibling)
-        fixMenuPositions(host)
     }
 
-    // ------------------------------------------------------------ the picker
-
-    const MODAL_Z = 2000000
-
-    function themeIsDark() {
-        const dark = colour => {
-            const parts = String(colour || "").match(/[\d.]+/g)
-            if (!parts || parts.length < 3) return null
-            if (parts.length > 3 && Number(parts[3]) === 0) return null
-            const [r, g, b] = parts.map(Number)
-            return 0.299 * r + 0.587 * g + 0.114 * b < 128
+    // The dialog is rendered by the app, so wait for it rather than assume it
+    // is already in the document when the menu item is clicked.
+    function watchSettingsDialog(sid) {
+        const started = Date.now()
+        const tick = () => {
+            const dialog = document.querySelector('[role="dialog"][aria-label="订阅源设置"]')
+            if (dialog) {
+                mountEagleFolderSection(dialog, sid)
+                return
+            }
+            if (Date.now() - started > 2500) return
+            setTimeout(tick, 40)
         }
-        // The app paints the theme surface on <body>; when its CSS has not landed
-        // yet, its own theme variables carry the same answer (in dark mode it
-        // swaps --white to the dark surface colour).
-        const fromBody = dark(getComputedStyle(document.body).backgroundColor)
-        if (fromBody !== null) return fromBody
-        for (const el of [document.body, document.documentElement]) {
-            const white = getComputedStyle(el).getPropertyValue("--white").trim()
-            const guess = dark(white)
-            if (guess !== null) return guess
-        }
-        for (const child of document.body.children) {
-            const guess = dark(getComputedStyle(child).backgroundColor)
-            if (guess !== null) return guess
-        }
-        return false
+        tick()
     }
 
     function escapeHtml(text) {
@@ -847,69 +805,56 @@
             .replace(/"/g, "&quot;")
     }
 
-    // ------------------------------------------------------ the folder dialog
-    //
-    // Naming a folder is enough. What is typed is resolved against the library
-    // when Eagle already has such a folder, offered as candidates when several
-    // share the name, and promised as a new top level folder otherwise. What gets
-    // stored is the folder id, so moving the folder inside Eagle keeps working.
+    // The rows of the dialog are a column of label + input pairs; a clone of one
+    // of them inherits the app's own styling instead of guessing at it.
+    function rowBoxOf(dialog) {
+        const label = [...dialog.querySelectorAll("span")].find(
+            span => (span.textContent || "").trim() === "订阅源名称"
+        )
+        if (!label || !label.parentElement) return null
+        const row = label.parentElement
+        return row.parentElement ? { template: row, box: row.parentElement } : null
+    }
 
-    function openEagleFolderPicker(source) {
-        if (document.querySelector(".fr-modal-host")) return
-        const sid = source.sid
+    function mountEagleFolderSection(dialog, sid) {
+        if (!sid || dialog.querySelector("[data-fr-eagle-section]")) return
+        const found = rowBoxOf(dialog)
+        if (!found) return
+
+        const section = document.createElement("div")
+        section.className = "fr-eagle-section"
+        section.setAttribute("data-fr-eagle-section", "1")
+
+        const row = found.template.cloneNode(true)
+        const label = row.querySelector("span")
+        if (label) label.textContent = "Eagle 收藏夹"
+        const input = row.querySelector("input")
+        if (!input) return
+        input.value = ""
+        input.placeholder = "留空＝未整理"
+        input.spellcheck = false
+        input.setAttribute("autocomplete", "off")
+        input.classList.add("fr-eagle-input")
+
+        const hint = document.createElement("div")
+        hint.className = "fr-eagle-hint"
+        hint.setAttribute("role", "status")
+
+        section.appendChild(row)
+        section.appendChild(hint)
+        found.box.appendChild(section)
+
         let mappedName = eagleFolderNameOf(sid)
         let mappedPath = eagleFolderPathOf(sid)
-
-        const host = document.createElement("div")
-        host.className = "fr-modal-host"
-        host.dataset.frTheme = themeIsDark() ? "dark" : "light"
-        host.style.zIndex = String(MODAL_Z)
-        host.innerHTML = `
-            <div class="fr-modal fr-modal-narrow" role="dialog" aria-modal="true" aria-label="Eagle 收藏夹">
-                <div class="fr-modal-head">
-                    <div class="fr-modal-head-text">
-                        <div class="fr-modal-title">Eagle 收藏夹</div>
-                        <div class="fr-modal-sub">${escapeHtml(source.name || "订阅源 " + sid)}</div>
-                    </div>
-                    <button class="fr-icon-btn fr-modal-close" type="button" title="关闭">✕</button>
-                </div>
-                <div class="fr-modal-body">
-                    <div class="fr-field-label">文件夹名</div>
-                    <input class="fr-modal-input" type="text" spellcheck="false" autocomplete="off" placeholder="Eagle 里已有的名字，或想新建的名字">
-                    <div class="fr-modal-hint" role="status"></div>
-                </div>
-                <div class="fr-modal-foot">
-                    <div class="fr-modal-current"></div>
-                    <div class="fr-modal-actions">
-                        <button class="fr-btn fr-modal-clear" type="button">清除</button>
-                        <button class="fr-btn fr-modal-cancel" type="button">取消</button>
-                        <button class="fr-btn fr-modal-save" type="button">保存</button>
-                    </div>
-                </div>
-            </div>`
-
-        const input = host.querySelector(".fr-modal-input")
-        const hint = host.querySelector(".fr-modal-hint")
-        const current = host.querySelector(".fr-modal-current")
-        const saveBtn = host.querySelector(".fr-modal-save")
-        const clearBtn = host.querySelector(".fr-modal-clear")
-
         let pickedId = "" // a same-name candidate the user clicked
         let pickedPath = ""
         let state = null // the last resolve answer
         let seq = 0
         let timer = null
 
-        const close = () => {
-            document.removeEventListener("keydown", onKey, true)
-            if (timer) clearTimeout(timer)
-            host.remove()
-        }
-
-        const showCurrent = () => {
-            current.textContent = mappedName ? "当前：" + mappedName : "当前：未整理"
-            current.title = mappedPath || mappedName || ""
-            clearBtn.style.visibility = mappedName ? "visible" : "hidden"
+        const sync = () => {
+            mappedName = eagleFolderNameOf(sid)
+            mappedPath = eagleFolderPathOf(sid)
         }
 
         const hintRows = rows =>
@@ -921,24 +866,23 @@
                 .join("")
 
         const bindHintRows = () => {
-            hint.querySelectorAll(".fr-hint-row").forEach(row => {
-                row.addEventListener("click", () => {
-                    pickedId = row.dataset.id
-                    pickedPath = row.dataset.path
-                    input.value = row.dataset.name
-                    renderHint()
-                    input.focus()
+            hint.querySelectorAll(".fr-hint-row").forEach(item => {
+                item.addEventListener("mousedown", event => event.preventDefault())
+                item.addEventListener("click", () => {
+                    pickedId = item.dataset.id
+                    pickedPath = item.dataset.path
+                    input.value = item.dataset.name
+                    render()
                 })
             })
         }
 
-        const renderHint = () => {
+        const render = () => {
             const typed = input.value.trim()
-            saveBtn.disabled = !typed && !pickedId
             if (!typed) {
                 hint.innerHTML = mappedName
-                    ? '<div class="fr-hint-note">填一个名字才会保存；要放回「未整理」，用下面的「清除」。</div>'
-                    : '<div class="fr-hint-note">填上文件夹名：Eagle 里已有的会直接命中，没有的会新建在顶层。</div>'
+                    ? `<div class="fr-hint-path" title="${escapeHtml(mappedPath)}">当前：${escapeHtml(mappedName)}</div><div class="fr-hint-note">留空并关闭＝改回未整理</div>`
+                    : '<div class="fr-hint-note">留空＝导入到 Eagle 的未整理</div>'
                 return
             }
             if (pickedId) {
@@ -959,18 +903,18 @@
                 return
             }
             if (state.similar && state.similar.length) {
-                hint.innerHTML = `<div class="fr-hint-warn">没有同名的，相近的有：</div>${hintRows(state.similar)}<div class="fr-hint-note">不选的话，保存会在顶层新建「${escapeHtml(state.name || typed)}」</div>`
+                hint.innerHTML = `<div class="fr-hint-warn">没有同名的，相近的有：</div>${hintRows(state.similar)}<div class="fr-hint-note">不选的话，关闭时会在顶层新建「${escapeHtml(state.name || typed)}」</div>`
                 bindHintRows()
                 return
             }
-            hint.innerHTML = `<div class="fr-hint-ok">Eagle 里还没有这个文件夹</div><div class="fr-hint-note">保存时会在顶层新建「${escapeHtml(state.name || typed)}」</div>`
+            hint.innerHTML = `<div class="fr-hint-ok">Eagle 里还没有这个文件夹</div><div class="fr-hint-note">关闭时会在顶层新建「${escapeHtml(state.name || typed)}」</div>`
         }
 
         const resolveNow = async () => {
             const typed = input.value.trim()
             if (!typed) {
                 state = null
-                renderHint()
+                render()
                 return
             }
             const mine = ++seq
@@ -983,7 +927,7 @@
                     return
                 }
                 state = data
-                renderHint()
+                render()
             } catch (err) {
                 if (mine !== seq) return
                 state = null
@@ -991,118 +935,97 @@
             }
         }
 
-        input.addEventListener("input", () => {
-            if (timer) clearTimeout(timer)
-            pickedId = ""
-            pickedPath = ""
-            state = null
-            renderHint()
-            timer = setTimeout(resolveNow, 220)
-        })
-        input.addEventListener("keydown", event => {
-            if (event.key !== "Enter") return
-            event.preventDefault()
-            save()
-        })
-
-        const afterSave = folderName => {
-            loadEagleMap(true).then(() => {
-                refreshEagleButtonLabels()
-                close()
-                showToast(
-                    folderName
-                        ? "这个订阅源已指向 Eagle 的「" + folderName + "」"
-                        : "这个订阅源已改回 Eagle 未整理",
-                    folderName ? "ok" : "empty"
-                )
-            })
-        }
-
-        const save = async () => {
-            const typed = input.value.trim()
-            if (!typed && !pickedId) return
-            saveBtn.disabled = true
-            saveBtn.textContent = "保存中"
+        const push = async (typed, folderId) => {
+            const body = { sid }
+            if (typed) body.name = typed
+            if (folderId) body.folderId = folderId
             try {
-                const body = { sid, name: typed }
-                if (pickedId) body.folderId = pickedId
                 const data = await eagleCall("/eagle/folders/set", {
                     method: "POST",
                     body: JSON.stringify(body),
                 })
                 if (data && data.ok) {
-                    afterSave((data.folder && data.folder.name) || "")
-                    return
+                    await loadEagleMap(true)
+                    refreshEagleButtonLabels()
+                    sync()
+                    const name = (data.folder && data.folder.name) || ""
+                    showToast(
+                        name
+                            ? "这个订阅源已指向 Eagle 的「" + name + "」"
+                            : "这个订阅源已改回 Eagle 未整理",
+                        name ? "ok" : "empty"
+                    )
+                    return true
                 }
-                if (data && data.matches && data.matches.length > 1) {
-                    state = { name: typed, matches: data.matches }
-                } else {
-                    hint.innerHTML = `<div class="fr-hint-warn">${escapeHtml((data && data.error) || "保存失败")}</div>`
-                }
+                const matches = data && data.matches
+                showToast(
+                    matches && matches.length > 1
+                        ? "Eagle 收藏夹没保存：「" + typed + "」有 " + matches.length + " 个同名文件夹，重开设置点选一个"
+                        : "Eagle 收藏夹没保存：" + ((data && data.error) || "未知原因"),
+                    "empty"
+                )
+                return false
             } catch (err) {
-                hint.innerHTML = `<div class="fr-hint-warn">${escapeHtml("保存失败：" + String((err && err.message) || err))}</div>`
+                showToast("Eagle 收藏夹没保存：" + String((err && err.message) || err), "empty")
+                return false
             }
-            saveBtn.textContent = "保存"
-            renderHint()
         }
 
-        saveBtn.addEventListener("click", save)
+        // Enter applies without closing; closing the dialog applies too, which is
+        // how the other fields in here behave.
+        const commit = async () => {
+            const typed = input.value.trim()
+            if (typed === mappedName && !pickedId) return
+            if (!typed && !mappedName) return
+            if (!(await push(typed, pickedId))) return
+            input.value = mappedName
+            pickedId = ""
+            pickedPath = ""
+            state = null
+            if (mappedName) resolveNow()
+            else render()
+        }
 
-        clearBtn.addEventListener("click", async () => {
-            clearBtn.disabled = true
-            try {
-                const data = await eagleCall("/eagle/folders/set", {
-                    method: "POST",
-                    body: JSON.stringify({ sid }),
-                })
-                if (data && data.ok) {
-                    afterSave("")
-                    return
-                }
-                hint.innerHTML = `<div class="fr-hint-warn">${escapeHtml((data && data.error) || "清除失败")}</div>`
-            } catch (err) {
-                hint.innerHTML = `<div class="fr-hint-warn">${escapeHtml("清除失败：" + String((err && err.message) || err))}</div>`
-            }
-            clearBtn.disabled = false
+        input.addEventListener("input", () => {
+            if (timer) clearTimeout(timer)
+            pickedId = ""
+            pickedPath = ""
+            state = null
+            render()
+            timer = setTimeout(resolveNow, 220)
         })
-
-        host.querySelector(".fr-modal-cancel").addEventListener("click", close)
-        host.querySelector(".fr-modal-close").addEventListener("click", close)
-        host.addEventListener("click", event => {
-            if (event.target === host) close()
-        })
-
-        const onKey = event => {
-            if (event.key !== "Escape") return
+        input.addEventListener("keydown", event => {
+            if (event.key !== "Enter") return
+            event.preventDefault()
             event.stopPropagation()
-            close()
-        }
-        document.addEventListener("keydown", onKey, true)
+            commit()
+        })
 
-        document.body.appendChild(host)
-        const syncMapped = () => {
-            mappedName = eagleFolderNameOf(sid)
-            mappedPath = eagleFolderPathOf(sid)
-            showCurrent()
-        }
-        syncMapped()
+        const closeWatch = new MutationObserver(() => {
+            if (dialog.isConnected) return
+            closeWatch.disconnect()
+            if (timer) clearTimeout(timer)
+            commit()
+        })
+        closeWatch.observe(document.body, { childList: true, subtree: true })
+
+        render()
         if (mappedName) input.value = mappedName
-        renderHint()
-        setTimeout(() => {
-            input.focus()
-            input.select()
-        }, 30)
-        // The map may not have been fetched yet in a fresh window, in which case
-        // both the prefill and the "current" line are empty until it arrives.
+        // A fresh window may not have fetched the map yet, which would show the
+        // field as empty; refill once it arrives.
         loadEagleMap().then(() => {
+            sync()
             if (input.value.trim()) {
-                syncMapped()
+                render()
+                resolveNow()
                 return
             }
-            syncMapped()
-            if (!mappedName) return
+            if (!mappedName) {
+                render()
+                return
+            }
             input.value = mappedName
-            renderHint()
+            render()
             resolveNow()
         })
         if (mappedName) resolveNow()

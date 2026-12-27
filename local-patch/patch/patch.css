@@ -476,6 +476,69 @@ html[data-fr-icon="orange"] .fr-media > .fr-progress > i {
     white-space: nowrap;
 }
 
+/* The Eagle folder field injected into the app's own 「订阅源设置」 dialog. */
+.fr-eagle-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.fr-eagle-hint {
+    font-size: 12px;
+    line-height: 17px;
+    /* A library with many same-name folders would otherwise stretch the dialog. */
+    max-height: 148px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.fr-eagle-hint > div + div {
+    margin-top: 2px;
+}
+
+.fr-eagle-hint .fr-hint-note,
+.fr-eagle-hint .fr-hint-path {
+    opacity: 0.7;
+}
+
+.fr-eagle-hint .fr-hint-path {
+    overflow-wrap: anywhere;
+    font-size: 11px;
+}
+
+.fr-eagle-hint .fr-hint-warn {
+    color: #d08a3a;
+}
+
+.fr-eagle-hint .fr-hint-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 3px;
+    padding: 3px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.fr-eagle-hint .fr-hint-row:hover {
+    background: rgba(128, 128, 128, 0.18);
+}
+
+.fr-eagle-hint .fr-hint-name {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fr-eagle-hint .fr-hint-row .fr-hint-path {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .fr-modal-foot {
     display: flex;
     align-items: center;
