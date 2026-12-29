@@ -659,3 +659,84 @@ html[data-fr-icon="orange"] .fr-media > .fr-progress > i {
     cursor: default;
     opacity: 0.45;
 }
+
+/* ------------------------------------------------------------- auto backup */
+
+.fr-auto-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+.fr-auto-title {
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.fr-auto-status {
+    font-size: 12px;
+    line-height: 17px;
+    min-height: 17px;
+    opacity: 0.7;
+    text-align: center;
+}
+
+.fr-auto-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+}
+
+.fr-auto-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.fr-auto-dir {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.fr-auto-btn,
+.fr-auto-select {
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.fr-auto-select {
+    padding: 0 8px;
+}
+
+.fr-auto-btn:hover:not(:disabled),
+.fr-auto-select:hover:not(:disabled) {
+    background: rgba(128, 128, 128, 0.12);
+}
+
+.fr-auto-btn:disabled,
+.fr-auto-select:disabled {
+    cursor: default;
+    opacity: 0.45;
+}

@@ -1,13 +1,13 @@
 # Fluent Reader（wj 补丁版）重装恢复指南
 
-适用版本：`1.6.0-wj.27`（分支 `feat/subscription-manager`，fork `wjingshan/fluent-reader`）。
+适用版本：`1.6.0-wj.29`（分支 `feat/subscription-manager`，fork `wjingshan/fluent-reader`）。
 本机安装目录：`C:\Program Files\Fluent Reader`；用户数据：`%APPDATA%\fluent-reader`；本地桥服务：`H:\DSH\workbench\reactor-feeds`（fork `wjingshan/reactor-feeds`，端口 8642）。
 
 ---
 
 ## 一、重装前必须备份（订阅、文章、分组、文件夹绑定全在这里）
 
-> wj.28 起应用内自带「设置 → 关于 → 数据备份与恢复」：一键备份数据库、设置、Eagle 文件夹绑定和图标到所选文件夹；恢复会暂存后重启生效。下面的目录清单用于理解备份内容，或在无法启动应用时手动带走文件。
+> wj.28 起应用内自带「设置 → 关于 → 数据备份与恢复」：一键备份数据库、设置、Eagle 文件夹绑定和图标到所选文件夹；恢复会暂存后重启生效。wj.29 起另增自动备份，定时产出的备份文件夹与手动备份同结构，同样可用「从备份恢复」选中还原。下面的目录清单用于理解备份内容，或在无法启动应用时手动带走文件。
 
 ### 1. 用户数据目录 `%APPDATA%\fluent-reader\`
 

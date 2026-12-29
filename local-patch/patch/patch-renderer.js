@@ -651,7 +651,28 @@
         }
     }
 
-    function mountBackupSection() {
+    async function loadAutoConfig() {
+        try {
+            const data = await eagleCall("/autobackup/config")
+            if (data && data.ok && data.config) return data.config
+        } catch (err) {
+            log("auto config load failed", err && err.message)
+        }
+        return null
+    }
+
+    async function saveAutoConfig(patch) {
+        try {
+            return await eagleCall("/autobackup/config", {
+                method: "POST",
+                body: JSON.stringify(patch),
+            })
+        } catch (err) {
+            return { ok: false, error: String((err && err.message) || err) }
+        }
+    }
+
+    async function mountBackupSection() {
         const about = document.querySelector(".settings-about")
         if (!about) return
         const body = about.parentElement
@@ -712,7 +733,184 @@
         section.appendChild(title)
         section.appendChild(hint)
         section.appendChild(row)
+
+        // ---- automatic backup sub-block
+        const auto = document.createElement("div")
+        auto.className = "fr-auto-block"
+        auto.setAttribute("data-fr-auto", "1")
+
+        const autoTitle = document.createElement("div")
+        autoTitle.className = "fr-auto-title"
+        autoTitle.textContent = "自动备份"
+
+        const autoStatus = document.createElement("div")
+        autoStatus.className = "fr-auto-status"
+        autoStatus.textContent = "尚未读取"
+
+        const toggleRow = document.createElement("div")
+        toggleRow.className = "fr-auto-row"
+        const check = document.createElement("input")
+        check.type = "checkbox"
+        check.className = "fr-auto-check"
+        const checkLabel = document.createElement("label")
+        checkLabel.className = "fr-auto-label"
+        checkLabel.textContent = "启用自动备份"
+        checkLabel.prepend(check)
+        toggleRow.appendChild(checkLabel)
+
+        const dirRow = document.createElement("div")
+        dirRow.className = "fr-auto-row"
+        const dirText = document.createElement("span")
+        dirText.className = "fr-auto-dir"
+        dirText.textContent = "未选择文件夹"
+        const dirBtn = document.createElement("button")
+        dirBtn.type = "button"
+        dirBtn.className = "fr-auto-btn"
+        dirBtn.textContent = "更改…"
+        dirRow.appendChild(dirText)
+        dirRow.appendChild(dirBtn)
+
+        const selRow = document.createElement("div")
+        selRow.className = "fr-auto-row"
+        const freq = document.createElement("select")
+        freq.className = "fr-auto-select"
+        for (const [val, label] of [
+            [1, "每 1 小时"],
+            [6, "每 6 小时"],
+            [12, "每 12 小时"],
+            [24, "每 24 小时"],
+            [72, "每 72 小时"],
+        ]) {
+            const opt = document.createElement("option")
+            opt.value = String(val)
+            opt.textContent = label
+            freq.appendChild(opt)
+        }
+        const keepSel = document.createElement("select")
+        keepSel.className = "fr-auto-select"
+        for (const val of [3, 5, 10, 15]) {
+            const opt = document.createElement("option")
+            opt.value = String(val)
+            opt.textContent = `保留 ${val} 份`
+            keepSel.appendChild(opt)
+        }
+        selRow.appendChild(freq)
+        selRow.appendChild(keepSel)
+
+        const nowBtn = document.createElement("button")
+        nowBtn.type = "button"
+        nowBtn.className = "fr-backup-btn"
+        nowBtn.textContent = "立即备份"
+
+        auto.appendChild(autoTitle)
+        auto.appendChild(autoStatus)
+        auto.appendChild(toggleRow)
+        auto.appendChild(dirRow)
+        auto.appendChild(selRow)
+        auto.appendChild(nowBtn)
+        section.appendChild(auto)
         body.appendChild(section)
+
+        // ---- load saved config and wire the controls
+        let cfg = await loadAutoConfig()
+        const refreshStatus = () => {
+            if (!cfg) {
+                autoStatus.textContent = "尚未读取"
+                return
+            }
+            if (cfg.lastBackupAt) {
+                const d = new Date(cfg.lastBackupAt)
+                const t = Number.isNaN(d.getTime())
+                    ? cfg.lastBackupAt
+                    : d.toLocaleString()
+                autoStatus.textContent = `上次：${t}${cfg.lastResult ? " · " + cfg.lastResult : ""}`
+            } else {
+                autoStatus.textContent = "还没有自动备份记录"
+            }
+        }
+        if (cfg) {
+            check.checked = cfg.enabled
+            dirText.textContent = cfg.dir || "未选择文件夹"
+            freq.value = String(cfg.intervalHours)
+            keepSel.value = String(cfg.keep)
+        }
+        refreshStatus()
+
+        check.addEventListener("change", async () => {
+            if (check.checked && !(cfg && cfg.dir)) {
+                const picked = await eagleCall("/autobackup/pick-dir", {
+                    method: "POST",
+                    body: "{}",
+                })
+                if (picked && picked.ok && picked.dir) {
+                    const saved = await saveAutoConfig({
+                        enabled: true,
+                        dir: picked.dir,
+                    })
+                    if (saved && saved.ok) cfg = saved.config
+                } else {
+                    check.checked = false
+                    return
+                }
+            } else {
+                const saved = await saveAutoConfig({ enabled: check.checked })
+                if (saved && saved.ok) cfg = saved.config
+                else check.checked = !check.checked
+            }
+            refreshStatus()
+        })
+
+        dirBtn.addEventListener("click", async () => {
+            const picked = await eagleCall("/autobackup/pick-dir", {
+                method: "POST",
+                body: "{}",
+            })
+            if (picked && picked.ok && picked.dir) {
+                const saved = await saveAutoConfig({ dir: picked.dir })
+                if (saved && saved.ok) cfg = saved.config
+                dirText.textContent = (cfg && cfg.dir) || "未选择文件夹"
+            }
+        })
+
+        const onSel = async () => {
+            const saved = await saveAutoConfig({
+                intervalHours: Number(freq.value),
+                keep: Number(keepSel.value),
+            })
+            if (saved && saved.ok) cfg = saved.config
+        }
+        freq.addEventListener("change", onSel)
+        keepSel.addEventListener("change", onSel)
+
+        nowBtn.addEventListener("click", async () => {
+            nowBtn.disabled = true
+            nowBtn.textContent = "备份中…"
+            const res = await eagleCall("/autobackup/now", {
+                method: "POST",
+                body: "{}",
+            })
+            if (res && res.ok) {
+                showToast(`已备份到：${res.dir}`, "ok")
+                cfg = await loadAutoConfig()
+                refreshStatus()
+            } else if (res && res.skipped) {
+                showToast(
+                    res.reason === "disabled"
+                        ? "自动备份未启用"
+                        : res.reason === "no-dir"
+                        ? "还没有选择备份文件夹"
+                        : "尚未到备份时间",
+                    "empty"
+                )
+            } else {
+                showToast(
+                    "备份失败：" + ((res && res.error) || "未知原因"),
+                    "empty"
+                )
+            }
+            nowBtn.disabled = false
+            nowBtn.textContent = "立即备份"
+        })
     }
 
     function addEagleButton(card, media) {
