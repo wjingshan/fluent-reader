@@ -1,6 +1,6 @@
 {
   "name": "fluent-reader",
-  "version": "1.6.0-wj.31",
+  "version": "1.6.0-wj.32",
   "description": "Modern desktop RSS reader",
   "main": "./dist/patch-main.js",
   "scripts": {
@@ -13,8 +13,9 @@
     "drizzle:generate": "drizzle-kit generate",
     "update:mercury": "node build/update-mercury.js",
     "postinstall": "install-electron && electron-builder install-app-deps",
+    "bake": "node tools/bake-local-patch.mjs",
     "package-win": "electron-builder -w appx:x64 && electron-builder -w appx:arm64",
-    "package-win-ci": "electron-builder -w --x64 -p never",
+    "package-win-ci": "npm run bake && electron-builder -w --x64 -p never",
     "package-mac": "electron-builder --mac --universal",
     "package-mas": "bash build/resignAndPackage.sh",
     "package-linux": "electron-builder --linux --x64 -p never"
