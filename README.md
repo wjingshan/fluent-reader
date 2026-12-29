@@ -56,7 +56,7 @@ Help make Fluent Reader better by reporting bugs or opening feature requests thr
 You can also help internationalize the app by providing [translations into additional languages](https://github.com/wjingshan/fluent-reader/tree/feat/subscription-manager/src/scripts/i18n). 
 Refer to the repo of [react-intl-universal](https://github.com/alibaba/react-intl-universal) to get started on internationalization. 
 
-If you enjoy using this app, consider supporting its development via Alipay:
+If you enjoy using this app, consider supporting its development by donating through [Paypal](https://www.paypal.me/wjingshan) or Alipay:
 
 <img src="docs/imgs/alipay.jpg" alt="Alipay QR code" width="240" />
 
