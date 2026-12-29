@@ -633,6 +633,88 @@
             applyEagleButtonLabel(button)
     }
 
+    // ----------------------------------------------- manual backup / restore
+    //
+    // The built-in JSON export keeps sources/items/store only. This block in
+    // the About tab drives a file-level backup through the main-process loopback:
+    // raw database, config, Eagle folder map and icons. Restore stages pending
+    // files and relaunches, so the DB is overwritten before it opens.
+
+    async function callBackup(kind) {
+        try {
+            return await eagleCall(`/backup/${kind}`, {
+                method: "POST",
+                body: "{}",
+            })
+        } catch (err) {
+            return { ok: false, error: String((err && err.message) || err) }
+        }
+    }
+
+    function mountBackupSection() {
+        const about = document.querySelector(".settings-about")
+        if (!about) return
+        const body = about.parentElement
+        if (!body || body.querySelector("[data-fr-backup]")) return
+
+        const section = document.createElement("div")
+        section.className = "fr-backup-section"
+        section.setAttribute("data-fr-backup", "1")
+
+        const title = document.createElement("div")
+        title.className = "fr-backup-title"
+        title.textContent = "数据备份与恢复"
+
+        const hint = document.createElement("div")
+        hint.className = "fr-backup-hint"
+        hint.textContent =
+            "备份订阅源、文章、设置、Eagle 文件夹绑定与图标；恢复会覆盖当前数据，重启后生效。"
+
+        const row = document.createElement("div")
+        row.className = "fr-backup-row"
+
+        const mkBtn = (text, kind) => {
+            const b = document.createElement("button")
+            b.type = "button"
+            b.className = "fr-backup-btn"
+            b.textContent = text
+            b.addEventListener("click", async () => {
+                if (b.disabled) return
+                if (kind === "import") {
+                    if (!window.confirm("恢复将覆盖当前订阅、文章和设置，并在重启后生效。继续？"))
+                        return
+                }
+                b.disabled = true
+                b.textContent = kind === "export" ? "备份中…" : "恢复中…"
+                const data = await callBackup(kind)
+                if (data && data.ok) {
+                    if (kind === "export")
+                        showToast(`已备份到：${data.dir}`, "ok")
+                    else showToast("备份已恢复，即将重启…", "ok")
+                } else if (data && data.canceled) {
+                    // The user closed the dialog: leave the button as it was.
+                } else {
+                    showToast(
+                        (kind === "export" ? "备份" : "恢复") +
+                            "失败：" +
+                            ((data && data.error) || "未知原因"),
+                        "empty"
+                    )
+                    b.disabled = false
+                    b.textContent = text
+                }
+            })
+            return b
+        }
+
+        row.appendChild(mkBtn("备份用户数据", "export"))
+        row.appendChild(mkBtn("从备份恢复", "import"))
+        section.appendChild(title)
+        section.appendChild(hint)
+        section.appendChild(row)
+        body.appendChild(section)
+    }
+
     function addEagleButton(card, media) {
         card.classList.add("fr-has-eagle")
         const existing = card.querySelector(":scope > .fr-eagle-btn")
@@ -1486,6 +1568,7 @@
 
     function scan(root) {
         if (!(root instanceof Element)) return
+        mountBackupSection()
         if (root.matches("div[data-iid]")) {
             const iid = Number(root.dataset.iid)
             if (Number.isFinite(iid)) {

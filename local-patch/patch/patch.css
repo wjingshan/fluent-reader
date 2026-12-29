@@ -609,3 +609,53 @@ html[data-fr-icon="orange"] .fr-media > .fr-progress > i {
     background: var(--fr-accent, #8fb8e2);
     filter: brightness(1.06);
 }
+
+/* ----------------------------------------------- manual backup / restore block */
+
+.fr-backup-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-top: 24px;
+}
+
+.fr-backup-title {
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.fr-backup-hint {
+    font-size: 12px;
+    line-height: 17px;
+    max-width: 320px;
+    text-align: center;
+    opacity: 0.7;
+}
+
+.fr-backup-row {
+    display: flex;
+    gap: 12px;
+}
+
+.fr-backup-btn {
+    height: 30px;
+    padding: 0 14px;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.fr-backup-btn:hover:not(:disabled) {
+    background: rgba(128, 128, 128, 0.12);
+}
+
+.fr-backup-btn:disabled {
+    cursor: default;
+    opacity: 0.45;
+}

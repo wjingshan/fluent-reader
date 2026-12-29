@@ -9,7 +9,7 @@ const path = require("path")
 const fs = require("fs")
 const http = require("http")
 const crypto = require("crypto")
-const { app, session } = require("electron")
+const { app, session, dialog, BrowserWindow } = require("electron")
 
 // Evidence channel: everything this shim observes lands in a file we can read,
 // because a packaged Electron app prints nothing when it dies early.
@@ -51,6 +51,49 @@ if (process.env.FR_USERDATA) {
         console.error("[fr-media-patch] setPath failed", e)
     }
 }
+
+// ------------------------------------------------ pending restore on boot
+//
+// A restore staged from the running app cannot overwrite the live SQLite file
+// while it is open, so the import flow copies everything into a `.restore-pending`
+// folder and relaunches. This hook applies the staged files before the original
+// entry point (and its DB connection) starts.
+
+const RESTORE_PENDING_DIR = ".restore-pending"
+const RESTORE_META = "restore-pending.json"
+
+function applyPendingRestore() {
+    const userData = app.getPath("userData")
+    const pendingDir = path.join(userData, RESTORE_PENDING_DIR)
+    const metaPath = path.join(pendingDir, RESTORE_META)
+    if (!fs.existsSync(metaPath)) return
+    let meta
+    try {
+        meta = JSON.parse(fs.readFileSync(metaPath, "utf8"))
+    } catch (e) {
+        trace("pending restore meta unreadable", e && e.message)
+        return
+    }
+    try {
+        for (const entry of meta.entries || []) {
+            const src = path.join(pendingDir, entry.name)
+            const dst = path.join(userData, entry.name)
+            if (!fs.existsSync(src)) continue
+            if (entry.type === "dir") {
+                fs.rmSync(dst, { recursive: true, force: true })
+                fs.cpSync(src, dst, { recursive: true })
+            } else {
+                fs.copyFileSync(src, dst)
+            }
+        }
+        trace("pending restore applied:", (meta.entries || []).length, "entries")
+    } catch (e) {
+        trace("pending restore apply failed", e && e.message)
+    } finally {
+        fs.rmSync(pendingDir, { recursive: true, force: true })
+    }
+}
+applyPendingRestore()
 
 const MULTI_LABEL = new Set([
     "co.uk",
@@ -526,6 +569,157 @@ async function resolveImportFolder(sid) {
     return { folderId: hit.id, folder: hit.name, missing: false }
 }
 
+// ----------------------------------------------------- manual data backup
+//
+// The built-in JSON export only carries sources/items/store settings. This
+// file-level bundle also keeps the raw SQLite database, the per-source Eagle
+// folder map and the cached source icons, and restores by relaunching before
+// the DB opens.
+
+const BACKUP_FILES = ["fluent-reader.db", "config.json", "eagle-folders.json"]
+const BACKUP_DB_SIDECARS = [
+    "fluent-reader.db-wal",
+    "fluent-reader.db-shm",
+    "fluent-reader.db-journal",
+]
+const BACKUP_DIRS = ["icons"]
+
+function backupEntries() {
+    const userData = app.getPath("userData")
+    const entries = []
+    for (const name of BACKUP_FILES) {
+        if (fs.existsSync(path.join(userData, name)))
+            entries.push({ name, type: "file" })
+    }
+    for (const name of BACKUP_DB_SIDECARS) {
+        if (fs.existsSync(path.join(userData, name)))
+            entries.push({ name, type: "file" })
+    }
+    for (const name of BACKUP_DIRS) {
+        if (fs.existsSync(path.join(userData, name)))
+            entries.push({ name, type: "dir" })
+    }
+    return entries
+}
+
+function copyPath(src, dst) {
+    const st = fs.statSync(src)
+    if (st.isDirectory()) {
+        fs.mkdirSync(dst, { recursive: true })
+        for (const child of fs.readdirSync(src))
+            copyPath(path.join(src, child), path.join(dst, child))
+    } else {
+        fs.copyFileSync(src, dst)
+    }
+}
+
+function stampNow() {
+    const d = new Date()
+    const pad = n => String(n).padStart(2, "0")
+    return (
+        `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-` +
+        `${pad(d.getHours())}${pad(d.getMinutes())}`
+    )
+}
+
+async function doBackup() {
+    const userData = app.getPath("userData")
+    const win = BrowserWindow.getFocusedWindow() || undefined
+    const res = await dialog.showSaveDialog(win, {
+        title: "备份 Fluent Reader 用户数据",
+        defaultPath: `fluent-reader-backup-${stampNow()}`,
+        properties: ["createDirectory"],
+    })
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true }
+
+    const entries = backupEntries()
+    if (!entries.some(e => e.name === "fluent-reader.db"))
+        return { ok: false, error: "找不到数据库文件，无法备份" }
+
+    const target = res.filePath
+    fs.mkdirSync(target, { recursive: true })
+    let bytes = 0
+    for (const entry of entries) {
+        const src = path.join(userData, entry.name)
+        const dst = path.join(target, entry.name)
+        if (entry.type === "dir") {
+            copyPath(src, dst)
+        } else {
+            fs.copyFileSync(src, dst)
+            bytes += fs.statSync(src).size
+        }
+    }
+    fs.writeFileSync(
+        path.join(target, "manifest.json"),
+        JSON.stringify(
+            {
+                version: 1,
+                appVersion: app.getVersion(),
+                exportedAt: new Date().toISOString(),
+                entries,
+            },
+            null,
+            2
+        )
+    )
+    trace("backup written", target, entries.length, "entries", bytes, "bytes")
+    return { ok: true, dir: target, entries: entries.length, bytes }
+}
+
+async function doRestore() {
+    const userData = app.getPath("userData")
+    const win = BrowserWindow.getFocusedWindow() || undefined
+    const res = await dialog.showOpenDialog(win, {
+        title: "选择要恢复的备份文件夹",
+        properties: ["openDirectory"],
+    })
+    if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true }
+
+    const source = res.filePaths[0]
+    const manifestPath = path.join(source, "manifest.json")
+    if (!fs.existsSync(manifestPath))
+        return { ok: false, error: "所选文件夹不是有效的 Fluent Reader 备份（缺少 manifest.json）" }
+    let manifest
+    try {
+        manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"))
+    } catch (e) {
+        return { ok: false, error: "备份清单无法读取" }
+    }
+    const entries = Array.isArray(manifest.entries) ? manifest.entries : []
+    if (!entries.some(e => e.name === "fluent-reader.db"))
+        return { ok: false, error: "备份里没有数据库文件" }
+    for (const entry of entries) {
+        if (!fs.existsSync(path.join(source, entry.name)))
+            return { ok: false, error: `备份缺少 ${entry.name}` }
+    }
+
+    // Safety copy of the current state, so a bad restore is still reversible.
+    const safety = path.join(userData, `.restore-backup-${stampNow()}`)
+    fs.mkdirSync(safety, { recursive: true })
+    for (const entry of backupEntries())
+        copyPath(path.join(userData, entry.name), path.join(safety, entry.name))
+
+    // Stage everything; the boot hook applies it before the DB opens.
+    const pendingDir = path.join(userData, RESTORE_PENDING_DIR)
+    fs.rmSync(pendingDir, { recursive: true, force: true })
+    fs.mkdirSync(pendingDir, { recursive: true })
+    for (const entry of entries) {
+        const dst = path.join(pendingDir, entry.name)
+        if (entry.type === "dir") copyPath(path.join(source, entry.name), dst)
+        else fs.copyFileSync(path.join(source, entry.name), dst)
+    }
+    fs.writeFileSync(
+        path.join(pendingDir, RESTORE_META),
+        JSON.stringify(
+            { sourceDir: source, at: new Date().toISOString(), entries },
+            null,
+            2
+        )
+    )
+    trace("restore staged, safety copy at", safety)
+    return { ok: true, restart: true, safety }
+}
+
 // Collect a JSON body, capped so a runaway client cannot fill memory.
 function readBody(req, done) {
     let raw = ""
@@ -646,6 +840,32 @@ function startEagleBridge() {
                     )
                     .catch(err => reply({ ok: false, error: String(err && err.message) }))
             })
+            return
+        }
+        // ---- manual data backup
+        if (req.method === "POST" && route === "/backup/export") {
+            doBackup()
+                .then(result => reply(result))
+                .catch(err => reply({ ok: false, error: String(err && err.message) }))
+            return
+        }
+        // ---- manual data restore: stage pending, then relaunch
+        if (req.method === "POST" && route === "/backup/import") {
+            doRestore()
+                .then(result => {
+                    reply(result)
+                    if (result.ok && result.restart) {
+                        setTimeout(() => {
+                            try {
+                                app.relaunch()
+                                app.exit(0)
+                            } catch (e) {
+                                trace("relaunch failed", e && e.message)
+                            }
+                        }, 900)
+                    }
+                })
+                .catch(err => reply({ ok: false, error: String(err && err.message) }))
             return
         }
         res.writeHead(404, CORS)
