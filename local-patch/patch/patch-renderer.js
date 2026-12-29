@@ -130,10 +130,20 @@
             return url
         }
         const byName = new Map()
+        const list = []
+        const seenUrl = new Set()
+        const covered = new Set()
         let first = null
         const note = (url, full) => {
             const name = fileName(url)
-            if (name && !byName.has(name)) byName.set(name, full || url)
+            const target = full || url
+            if (name && !byName.has(name)) byName.set(name, target)
+            // The ordered full-size list: this is what a collapsed group imports
+            // as one batch, in the same order the article shows the pictures.
+            if (target && !seenUrl.has(target)) {
+                seenUrl.add(target)
+                list.push(target)
+            }
         }
         // a link to a picture file that wraps a picture is the full-size version
         for (const anchor of doc.querySelectorAll("a[href]")) {
@@ -143,6 +153,7 @@
             if (!inner) continue
             const full = resolve(href)
             if (!full) continue
+            covered.add(inner)
             if (!first) first = full
             note(full, full)
             // the downscaled file the body (and the tile) shows
@@ -158,6 +169,10 @@
         }
         // otherwise fall back to the picture the body shows inline
         for (const img of doc.querySelectorAll("img")) {
+            // A <video>'s poster/thumbnail is a clip, not a picture to collect.
+            if (img.closest("video")) continue
+            // Already covered by a full-size anchor above; don't add the thumb.
+            if (covered.has(img)) continue
             const url = resolve(
                 img.getAttribute("src") ||
                     img.getAttribute("data-src") ||
@@ -165,11 +180,12 @@
                     img.getAttribute("data-lazy-src")
             )
             if (!url) continue
+            if (byName.has(fileName(url))) continue
             if (!first) first = url
             note(url, url)
         }
         if (!first) return null
-        return { first, byName }
+        return { first, byName, list }
     }
 
     async function loadMedia(iids) {
@@ -209,6 +225,7 @@
                 pictureByIid.set(Number(iid), {
                     first: pictures.first,
                     byName: pictures.byName,
+                    list: pictures.list || [],
                     title: title || "",
                     link: link || "",
                     source: source,
@@ -285,6 +302,25 @@
     // One waterfall tile: it shows exactly one media item, so that item is the
     // import target — mapped to the body's full-size file when the body links to
     // the same name.
+    // The app's own collapsed gallery: one tile that cycles through the post's
+    // pictures with ‹ › arrows and a "1/6 ⤢" badge. Once expanded, the post
+    // splits into one tile per picture and those arrows disappear.
+    function collapsedGroup(card) {
+        const arrow = card.querySelector(
+            'button[title="上一张"], button[title="下一张"]'
+        )
+        if (!arrow) return null
+        const badge = [...card.querySelectorAll("button")].find(b =>
+            /\d+\s*\/\s*\d+/.test(b.textContent || "")
+        )
+        let count = 0
+        if (badge) {
+            const m = (badge.title || "").match(/展开全部\s*(\d+)\s*项/)
+            if (m) count = Number(m[1])
+        }
+        return { count, badge }
+    }
+
     function decorateTile(card, iid) {
         const kind = card.dataset.frMediaKind || ""
         const url = card.dataset.frMediaUrl || ""
@@ -311,6 +347,26 @@
             const media = { kind: "video", url, poster, title, link, source }
             addEagleButton(card, media)
             wireVideo(card, media)
+            return
+        }
+
+        // Collapsed multi-picture gallery: the button collects the whole post,
+        // not just the picture the cycle happens to show. A clip post stays a
+        // single video import even if the app still draws cycle arrows on it.
+        const postMedia = mediaByIid.get(iid)
+        const clip = postMedia && postMedia.kind === "video"
+        const group = clip ? null : collapsedGroup(card)
+        const urls = (info && info.list) || []
+        if (group && urls.length > 1) {
+            if (card.dataset.frMedia) clearMedia(card)
+            addEagleButton(card, {
+                kind: "group",
+                urls,
+                title,
+                link,
+                source,
+                count: urls.length,
+            })
             return
         }
 
@@ -555,13 +611,19 @@
         return (entry && entry.path) || ""
     }
 
-    function eagleButtonLabel(sid) {
-        return "导入到 Eagle · " + (eagleFolderNameOf(sid) || "未整理")
+    function eagleButtonLabel(media) {
+        const sid = media && media.source
+        const folder = eagleFolderNameOf(sid) || "未整理"
+        if (media && media.kind === "group") {
+            const n = media.count || (media.urls && media.urls.length) || 0
+            return `导入整组（${n} 张）到 Eagle · ${folder}`
+        }
+        return "导入到 Eagle · " + folder
     }
 
     function applyEagleButtonLabel(button) {
         const media = button && button._frMedia
-        const label = eagleButtonLabel(media && media.source)
+        const label = eagleButtonLabel(media)
         button.title = label
         button.setAttribute("aria-label", label)
     }
@@ -578,6 +640,7 @@
             // The tile may have flipped to another picture of the same article,
             // so the target is refreshed on every decorate, not fixed at build.
             existing._frMedia = media
+            existing.classList.toggle("fr-eagle-group", media.kind === "group")
             applyEagleButtonLabel(existing)
             return
         }
@@ -585,6 +648,7 @@
         button.className = "fr-eagle-btn"
         button.type = "button"
         button._frMedia = media
+        button.classList.toggle("fr-eagle-group", media.kind === "group")
         applyEagleButtonLabel(button)
         const face = document.createElement("span")
         face.className = "fr-eagle-face"
@@ -603,53 +667,100 @@
     // of the article's pictures it shows, so there is nothing left to guess here.
 
 
+    async function postImport(bridge, payload) {
+        const response = await fetch(
+            `http://127.0.0.1:${bridge.port}/eagle/import`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Fr-Token": bridge.token,
+                },
+                body: JSON.stringify(payload),
+            }
+        )
+        return response.json()
+    }
+
     async function importToEagle(button, media) {
         if (button.dataset.frBusy === "1") return
         button.dataset.frBusy = "1"
-        setButtonFace(button, "…")
         button.classList.add("busy")
-        let ok = false
-        let message = ""
         let landedIn = ""
         let folderMissing = false
+        let failCount = 0
+        let total = 1
+        let message = ""
         try {
             const bridge = await eagleEndpoint()
-            const response = await fetch(
-                `http://127.0.0.1:${bridge.port}/eagle/import`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "X-Fr-Token": bridge.token,
-                    },
-                    body: JSON.stringify({
-                        url: media.url,
-                        name: media.title || media.url.split("/").pop(),
+            const urls =
+                media.kind === "group" && Array.isArray(media.urls) && media.urls.length > 1
+                    ? media.urls
+                    : null
+            if (urls) {
+                // Collapsed group: every picture in the post goes in one batch.
+                total = urls.length
+                for (let i = 0; i < urls.length; i++) {
+                    setButtonFace(button, `${i + 1}/${total}`)
+                    const url = urls[i]
+                    const data = await postImport(bridge, {
+                        url,
+                        name: media.title
+                            ? `${media.title} ${i + 1}`
+                            : (url.split("/").pop() || "untitled"),
                         website: media.link || "",
                         // The main process turns this into Eagle's folderId.
                         sid: media.source,
-                    }),
+                    })
+                    if (data && data.ok) {
+                        landedIn = data.folder || landedIn
+                        folderMissing = folderMissing || Boolean(data.folderMissing)
+                    } else {
+                        failCount++
+                        message = (data && (data.error || data.detail)) || message
+                    }
                 }
-            )
-            const data = await response.json()
-            ok = Boolean(data && data.ok)
-            message = (data && (data.error || data.detail)) || ""
-            landedIn = (data && data.folder) || ""
-            folderMissing = Boolean(data && data.folderMissing)
+            } else {
+                setButtonFace(button, "…")
+                const data = await postImport(bridge, {
+                    url: media.url,
+                    name: media.title || media.url.split("/").pop(),
+                    website: media.link || "",
+                    // The main process turns this into Eagle's folderId.
+                    sid: media.source,
+                })
+                if (data && data.ok) {
+                    landedIn = data.folder || ""
+                    folderMissing = Boolean(data.folderMissing)
+                } else {
+                    failCount = 1
+                    message = (data && (data.error || data.detail)) || ""
+                }
+            }
         } catch (err) {
+            failCount = total
             message = String((err && err.message) || err)
         }
+        const ok = failCount === 0
         button.dataset.frBusy = "0"
         button.classList.remove("busy")
         setButtonFace(button, ok ? "✓" : "✕")
-        if (ok) {
+        if (urls) {
+            if (ok) {
+                button.title = `已导入整组（${total} 张）Eagle · ${landedIn || "未整理"}`
+                showToast(`已导入 ${total} 张到 Eagle · ${landedIn || "未整理"}`, "ok")
+            } else {
+                button.title = `整组导入：${total - failCount}/${total} 成功`
+                showToast(`有 ${failCount} 张导入失败`, "empty")
+            }
+        } else if (ok) {
             button.title = landedIn ? "已导入 Eagle · " + landedIn : "已导入 Eagle · 未整理"
         } else {
             button.title = "导入失败：" + message
         }
         if (folderMissing) {
             showToast(
-                `「${landedIn || "设置的文件夹"}」在 Eagle 里已不存在，这张已放入未整理`,
+                `「${landedIn || "设置的文件夹"}」在 Eagle 里已不存在，${urls ? "这些图片" : "这张"}已放入未整理`,
                 "empty"
             )
         }
