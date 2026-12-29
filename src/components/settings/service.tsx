@@ -1,6 +1,7 @@
 import * as React from "react"
 import intl from "react-intl-universal"
 import { ServiceConfigs, SyncService } from "../../schema-types"
+import { ISSUES, SUPPORT_DOC } from "../../scripts/links"
 import { Stack, Icon, Link, Dropdown, IDropdownOption } from "@fluentui/react"
 import FeverConfigsTab from "./services/fever"
 import FeedbinConfigsTab from "./services/feedbin"
@@ -51,7 +52,7 @@ export class ServiceTab extends React.Component<
     onServiceOptionChange = (_, option: IDropdownOption) => {
         if (option.key === -1) {
             window.utils.openExternal(
-                "https://github.com/yang991178/fluent-reader/issues/23"
+                ISSUES
             )
         } else {
             this.setState({ type: option.key as number })
@@ -128,7 +129,7 @@ export class ServiceTab extends React.Component<
                         <Link
                             onClick={() =>
                                 window.utils.openExternal(
-                                    "https://github.com/yang991178/fluent-reader/wiki/Support#services"
+                                    `${SUPPORT_DOC}#services`
                                 )
                             }
                             style={{ marginLeft: 6 }}>

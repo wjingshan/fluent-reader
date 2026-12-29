@@ -13,13 +13,13 @@ import { platformCtrl } from "../../../scripts/utils"
 import { FeverConfigs } from "../../../scripts/models/services/fever"
 import { GReaderConfigs } from "../../../scripts/models/services/greader"
 import { FeedbinConfigs } from "../../../scripts/models/services/feedbin"
+import { SUPPORT_DOC } from "../../../scripts/links"
 
 type LiteExporterProps = {
     serviceConfigs: ServiceConfigs
 }
 
-const LEARN_MORE_URL =
-    "https://github.com/yang991178/fluent-reader/wiki/Support#mobile-app"
+const LEARN_MORE_URL = `${SUPPORT_DOC}#mobile-app`
 
 const LiteExporter: React.FunctionComponent<LiteExporterProps> = props => {
     let url = "https://hyliu.me/fr2l/?"

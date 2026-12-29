@@ -3,6 +3,7 @@ import intl from "react-intl-universal"
 import { ServiceConfigsTabProps } from "../service"
 import { GReaderConfigs } from "../../../scripts/models/services/greader"
 import { SyncService } from "../../../schema-types"
+import { SUPPORT_DOC } from "../../../scripts/links"
 import {
     Stack,
     Label,
@@ -38,9 +39,7 @@ const endpointOptions: IDropdownOption[] = [
 ].map(s => ({ key: s, text: s }))
 
 const openSupport = () =>
-    window.utils.openExternal(
-        "https://github.com/yang991178/fluent-reader/wiki/Support#inoreader"
-    )
+    window.utils.openExternal(`${SUPPORT_DOC}#inoreader`)
 
 class InoreaderConfigsTab extends React.Component<
     ServiceConfigsTabProps,

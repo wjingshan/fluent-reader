@@ -157,7 +157,9 @@
         "localBuild": "Modified build",
         "shortcuts": "Shortcuts",
         "openSource": "Open source",
-        "feedback": "Feedback"
+        "feedback": "Feedback",
+        "forkMaintainer": "This fork is maintained by wjingshan",
+        "upstreamCredit": "Based on Fluent Reader by Haoyuan Liu (BSD-3-Clause)"
     },
     "sources": {
         "serviceWarning": "Sources imported or added here will not be synced with your service.",

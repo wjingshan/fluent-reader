@@ -1,6 +1,7 @@
 import * as React from "react"
 import intl from "react-intl-universal"
 import { Stack, Link } from "@fluentui/react"
+import { REPO, ISSUES, SUPPORT_DOC } from "../../scripts/links"
 
 // Injected by webpack's DefinePlugin at build time (see webpack.config.js).
 // `typeof` keeps this safe if someone builds without those defines.
@@ -16,10 +17,9 @@ const gitCommit =
 const gitDate = typeof __FR_GIT_DATE__ !== "undefined" ? __FR_GIT_DATE__ : ""
 const gitDirty = typeof __FR_GIT_DIRTY__ !== "undefined" ? __FR_GIT_DIRTY__ : ""
 
-const MY_REPO = "https://github.com/wjingshan/fluent-reader"
-const MY_BRANCH_URL = gitBranch
-    ? `${MY_REPO}/tree/${encodeURIComponent(gitBranch)}`
-    : MY_REPO
+const BRANCH_URL = gitBranch
+    ? `${REPO}/tree/${encodeURIComponent(gitBranch)}`
+    : REPO
 
 const AboutTab: React.FC = () => {
     return (
@@ -44,7 +44,10 @@ const AboutTab: React.FC = () => {
                     </small>
                 ) : null}
                 <p className="settings-hint">
-                    Copyright © 2020 Haoyuan Liu. All rights reserved.
+                    {intl.get("settings.forkMaintainer")}
+                </p>
+                <p className="settings-hint">
+                    {intl.get("settings.upstreamCredit")}
                 </p>
                 <Stack
                     horizontal
@@ -54,7 +57,7 @@ const AboutTab: React.FC = () => {
                         <Link
                             onClick={() =>
                                 globalThis.utils.openExternal(
-                                    "https://github.com/yang991178/fluent-reader/wiki/Support#keyboard-shortcuts"
+                                    `${SUPPORT_DOC}#keyboard-shortcuts`
                                 )
                             }>
                             {intl.get("settings.shortcuts")}
@@ -63,9 +66,7 @@ const AboutTab: React.FC = () => {
                     <small>
                         <Link
                             onClick={() =>
-                                globalThis.utils.openExternal(
-                                    "https://github.com/yang991178/fluent-reader"
-                                )
+                                globalThis.utils.openExternal(REPO)
                             }>
                             {intl.get("settings.openSource")}
                         </Link>
@@ -73,9 +74,7 @@ const AboutTab: React.FC = () => {
                     <small>
                         <Link
                             onClick={() =>
-                                globalThis.utils.openExternal(
-                                    "https://github.com/yang991178/fluent-reader/issues"
-                                )
+                                globalThis.utils.openExternal(ISSUES)
                             }>
                             {intl.get("settings.feedback")}
                         </Link>
@@ -84,7 +83,7 @@ const AboutTab: React.FC = () => {
                         <small>
                             <Link
                                 onClick={() =>
-                                    globalThis.utils.openExternal(MY_BRANCH_URL)
+                                    globalThis.utils.openExternal(BRANCH_URL)
                                 }>
                                 {gitBranch}
                             </Link>

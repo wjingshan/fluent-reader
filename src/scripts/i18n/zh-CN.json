@@ -155,7 +155,9 @@
         "localBuild": "修改版",
         "shortcuts": "快捷键",
         "openSource": "开源项目",
-        "feedback": "反馈"
+        "feedback": "反馈",
+        "forkMaintainer": "本修改版由 wjingshan 维护",
+        "upstreamCredit": "基于 Fluent Reader，原作者 Haoyuan Liu（BSD-3-Clause）"
     },
     "sources": {
         "serviceWarning": "此处导入或添加的订阅源将不会与服务端同步",

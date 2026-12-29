@@ -21,6 +21,7 @@ import {
 } from "../../scripts/models/rule"
 import { saveSettings } from "../../scripts/models/app"
 import { useAppDispatch, useAppSelector } from "../../scripts/reducer"
+import { SUPPORT_DOC } from "../../scripts/links"
 import { RuleTargetPicker } from "./rules/target-picker"
 import { RuleEditor } from "./rules/rule-editor"
 import { RuleList } from "./rules/rule-list"
@@ -42,7 +43,7 @@ function RulesIntro() {
                 <Link
                     onClick={() =>
                         window.utils.openExternal(
-                            "https://github.com/yang991178/fluent-reader/wiki/Support#rules"
+                            `${SUPPORT_DOC}#rules`
                         )
                     }>
                     {intl.get("rules.help")}

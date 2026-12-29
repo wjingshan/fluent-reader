@@ -1,6 +1,6 @@
 {
   "name": "fluent-reader",
-  "version": "1.6.0-wj.30",
+  "version": "1.6.0-wj.31",
   "description": "Modern desktop RSS reader",
   "main": "./dist/patch-main.js",
   "scripts": {
@@ -25,7 +25,7 @@
   "sideEffects": [
     "*.css"
   ],
-  "repository": "github:yang991178/fluent-reader",
+  "repository": "github:wjingshan/fluent-reader",
   "devDependencies": {
     "@fluentui/react": "^8.125.9",
     "@fluentui/react-components": "^9.73.7",
