@@ -33,11 +33,12 @@ const Settings: React.FC = () => {
     const [tab, setTab] = useState<string>("rules")
 
     const display = useAppSelector(s => s.app.settings.display)
+    // 后台拉取订阅源（fetchingItems）不锁设置：刷新是只读的网络过程，
+    // 规则/服务/偏好等页签不依赖最新拉取结果，不应被遮罩挡住操作。
     const blocked = useAppSelector(
         s =>
             !s.app.sourceInit ||
             s.app.syncing ||
-            s.app.fetchingItems ||
             s.app.settings.saving
     )
     const exitting = useAppSelector(s => s.app.settings.saving)
