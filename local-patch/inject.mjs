@@ -127,7 +127,10 @@ if (process.argv[2] === "apply") {
             /\s*<script[^>]*src="patch-renderer\.js"[^>]*><\/script>/gi,
             ""
         )
-        html = html.replace(/;\s*media-src[^;]*/gi, ";")
+        // [^";] — stop at the closing quote of the CSP attribute as well as at the
+        // next semicolon. With plain [^;] the run escapes the attribute and eats
+        // the rest of the document; it only shows up when injecting twice.
+        html = html.replace(/;\s*media-src[^";]*/gi, ";")
 
         if (/Content-Security-Policy/i.test(html)) {
             html = html.replace(
