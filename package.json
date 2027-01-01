@@ -21,7 +21,7 @@
     "package-linux": "electron-builder --linux --x64 -p never"
   },
   "keywords": [],
-  "author": "Haoyuan Liu",
+  "author": "wjingshan",
   "license": "BSD-3-Clause",
   "sideEffects": [
     "*.css"
