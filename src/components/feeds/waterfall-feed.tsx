@@ -216,6 +216,17 @@ const WaterfallFeed: React.FC<FeedProps> = props => {
     const [flipIndex, setFlipIndex] = useState<Map<number, number>>(
         () => new Map()
     )
+    // Expansion belongs to the subscription it was opened in. This component
+    // instance survives a subscription switch (only the feedId prop changes),
+    // so without this the previous feed's article stayed "expanded": every tile
+    // of the new feed was dimmed while the control to fold it back was gone.
+    // Folding on switch also means a restart always starts fully folded.
+    const [feedScope, setFeedScope] = useState(props.feed._id)
+    if (feedScope !== props.feed._id) {
+        setFeedScope(props.feed._id)
+        setExpanded(new Set())
+        setFlipIndex(new Map())
+    }
 
     useEffect(() => {
         const main = document.querySelector(".main")
@@ -227,10 +238,22 @@ const WaterfallFeed: React.FC<FeedProps> = props => {
         return () => observer.disconnect()
     }, [])
 
+    // Only an article that is actually on screen can own the spotlight: one
+    // that a filter or a refresh removed must not keep dimming everything with
+    // no tile left to fold back.
+    const expandedHere = useMemo(() => {
+        if (expanded.size === 0) return expanded
+        const live = new Set<number>()
+        for (const item of props.items) {
+            if (expanded.has(item._id)) live.add(item._id)
+        }
+        return live
+    }, [expanded, props.items])
+
     // Parsing every article's HTML is only worth doing when the items change.
     const tiles = useMemo(
-        () => buildTiles(props.items, expanded, flipIndex, maxTiles),
-        [props.items, expanded, flipIndex, maxTiles]
+        () => buildTiles(props.items, expandedHere, flipIndex, maxTiles),
+        [props.items, expandedHere, flipIndex, maxTiles]
     )
 
     // Collect picture sizes without re-laying out for every single image.
@@ -351,7 +374,9 @@ const WaterfallFeed: React.FC<FeedProps> = props => {
                     onCollapse={() => collapse(tile.item._id)}
                     // While an article is expanded, every tile that does not
                     // belong to it recedes, so its own items stand out.
-                    dimmed={expanded.size > 0 && !expanded.has(tile.item._id)}
+                    dimmed={
+                        expandedHere.size > 0 && !expandedHere.has(tile.item._id)
+                    }
                     ratioKey={tile.key}
                     onRatio={(ratio: number, key: string) =>
                         handleRatio(key, ratio)
@@ -373,7 +398,7 @@ const WaterfallFeed: React.FC<FeedProps> = props => {
             flip,
             expand,
             collapse,
-            expanded,
+            expandedHere,
         ]
     )
 
