@@ -132,6 +132,14 @@ export class AppState {
     // action can be undone. null means there is nothing to undo.
     lastMarkAll = null as number[]
 
+    // Bumped when the user rebuilds the list they are looking at: a manual
+    // refresh, or "mark all as read". The picture groups a reader expanded live
+    // in WaterfallFeed's own state, so the actions that own the item list cannot
+    // fold them; they announce "the list just changed" here and the view folds
+    // itself. The background auto-fetch deliberately does not bump this — folding
+    // a group the user is reading for no visible reason would be a surprise.
+    groupEpoch = 0
+
     contextMenu: {
         type: ContextMenuType
         event?: MouseEvent | string
@@ -226,6 +234,19 @@ export const setLastMarkAll = (iids: number[]): MarkAllUndoActionTypes => ({
 
 export const clearLastMarkAll = (): MarkAllUndoActionTypes => ({
     type: CLEAR_LAST_MARK_ALL,
+})
+
+// Fold every picture group the reader expanded in the current view. Dispatched
+// by the refresh and "mark all as read" entry points right before they touch the
+// item list, so the folded layout arrives together with the new items.
+export const RESET_GROUP_EXPANSION = "RESET_GROUP_EXPANSION"
+
+export interface ResetGroupExpansionAction {
+    type: typeof RESET_GROUP_EXPANSION
+}
+
+export const resetGroupExpansion = (): ResetGroupExpansionAction => ({
+    type: RESET_GROUP_EXPANSION,
 })
 
 export const TOGGLE_LOGS = "TOGGLE_LOGS"
@@ -643,8 +664,14 @@ export function appReducer(
         | ServiceActionTypes
         | MarkAllUndoActionTypes
         | LayoutActionTypes
+        | ResetGroupExpansionAction
 ): AppState {
     switch (action.type) {
+        case RESET_GROUP_EXPANSION:
+            return {
+                ...state,
+                groupEpoch: state.groupEpoch + 1,
+            }
         case INIT_INTL:
             return {
                 ...state,

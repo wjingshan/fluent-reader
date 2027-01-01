@@ -17,6 +17,7 @@ import {
     openManager,
     openViewMenu,
     openMarkAllMenu,
+    resetGroupExpansion,
 } from "../scripts/models/app"
 import { toggleSearch, switchFilter } from "../scripts/models/page"
 import { FilterType } from "../scripts/models/feed"
@@ -207,7 +208,12 @@ const Nav: React.FC = () => {
     )
 
     const fetch = useCallback(() => {
-        if (canFetch()) dispatch(fetchItems())
+        if (canFetch()) {
+            // A manual refresh rebuilds the list, so fold whatever picture group
+            // the reader had expanded instead of leaving it spread out.
+            dispatch(resetGroupExpansion())
+            dispatch(fetchItems())
+        }
     }, [canFetch, dispatch])
 
     const menu = useCallback(() => dispatch(toggleMenu()), [dispatch])

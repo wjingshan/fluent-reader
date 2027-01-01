@@ -228,6 +228,17 @@ const WaterfallFeed: React.FC<FeedProps> = props => {
         setFlipIndex(new Map())
     }
 
+    // Refresh and "mark all as read" rebuild the list this view renders, so the
+    // groups a reader had expanded fold back too. Both actions announce it
+    // through a counter, because the groups themselves live in this component.
+    const groupEpoch = useAppSelector(s => s.app.groupEpoch)
+    const [epoch, setEpoch] = useState(groupEpoch)
+    if (epoch !== groupEpoch) {
+        setEpoch(groupEpoch)
+        setExpanded(new Set())
+        setFlipIndex(new Map())
+    }
+
     useEffect(() => {
         const main = document.querySelector(".main")
         if (!main) return

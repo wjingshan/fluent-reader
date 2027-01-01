@@ -24,6 +24,7 @@ import {
     clearLastMarkAll,
     setFetchError,
     clearFetchError,
+    resetGroupExpansion,
 } from "./app"
 import {
     getServiceHooks,
@@ -546,6 +547,10 @@ export function markAllRead(
             sids = feed.sids
         }
         if (sids.length === 0) return
+        // Marking everything read rebuilds what the view shows, so any picture
+        // group the reader had expanded folds back with it. Every mark-all entry
+        // point funnels through here, including the context menus.
+        dispatch(resetGroupExpansion())
         const action = dispatch(getServiceHooks()).markAllRead?.(
             sids,
             date,

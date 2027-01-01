@@ -20,6 +20,7 @@ import {
     ContextMenuType,
     openManager,
     openSourceDialog,
+    resetGroupExpansion,
 } from "../scripts/models/app"
 import {
     fetchItems,
@@ -563,6 +564,9 @@ function GroupContextMenu() {
             text: intl.get("nav.refresh"),
             iconProps: { iconName: "Sync" },
             onClick: () => {
+                // Same as the toolbar button: refreshing the list folds the
+                // picture groups a reader had expanded.
+                dispatch(resetGroupExpansion())
                 dispatch(fetchItems(false, sids))
             },
         },
